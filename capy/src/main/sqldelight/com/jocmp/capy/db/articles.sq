@@ -2,7 +2,7 @@ findBy:
 SELECT
   articles.*,
   feeds.title AS feed_title,
-  feeds.favicon_url,
+  COALESCE(feeds.cached_favicon, feeds.favicon_url) AS favicon_url,
   feeds.enable_sticky_full_content,
   feeds.open_articles_in_browser,
   feeds.feed_url,

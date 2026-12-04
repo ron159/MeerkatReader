@@ -715,4 +715,10 @@
     <string name="actions_copy_text">Copy text</string>
     <string name="backup_account_identity_mismatch">This backup belongs to a different server or account</string>
     <string name="opml_import_partial">Could not import %1$d of %2$d subscriptions</string>
+    <string name="settings_auto_refresh_feed_icons">Automatically refresh feed icons</string>
+    <string name="settings_refresh_feed_icons">Refresh feed icons now</string>
+    <string name="settings_refreshing_feed_icons">Refreshing feed icons…</string>
+    <string name="settings_feed_icons_empty">No subscriptions to refresh</string>
+    <string name="settings_feed_icons_result">Refreshed %1$d of %2$d feed icons</string>
+    <string name="settings_feed_icons_failed">Could not finish refreshing feed icons</string>
 </resources>

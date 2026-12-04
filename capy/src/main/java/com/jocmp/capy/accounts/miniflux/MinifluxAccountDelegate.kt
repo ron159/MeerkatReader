@@ -557,6 +557,11 @@ internal class MinifluxAccountDelegate(
 
     private fun taggingID(feedID: String, categoryId: Long) = "${feedID}-${categoryId}"
 
+    suspend fun fetchFeedIcon(feedID: String): String? {
+        val feed = miniflux.feed(feedID.toLong()).body() ?: return null
+        return fetchIcons(listOf(feed))[feed.icon?.icon_id]
+    }
+
     private suspend fun fetchIcons(feeds: List<MinifluxFeed>): Map<Long, String> = coroutineScope {
         val iconIds = feeds.mapNotNull { it.icon?.icon_id }.filter { it > 0 }.distinct()
 

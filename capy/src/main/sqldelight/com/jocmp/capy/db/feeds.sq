@@ -81,9 +81,21 @@ update:
 UPDATE feeds SET
 title = :title WHERE feeds.id = :feedID;
 
-updateFavicon:
+updateLocalIconSource:
+UPDATE feeds SET site_url = COALESCE(:siteURL, site_url), favicon_url = COALESCE(:iconURL, favicon_url)
+WHERE id = :feedID AND (site_url IS NOT COALESCE(:siteURL, site_url) OR favicon_url IS NOT COALESCE(:iconURL, favicon_url));
+
+iconRefreshTargets:
+SELECT id, feed_url, site_url, favicon_url
+FROM feeds
+WHERE read_later = 0 AND (:feedID IS NULL OR id = :feedID)
+AND (:cutoff IS NULL OR favicon_checked_at IS NULL OR favicon_checked_at <= :cutoff);
+
+recordIconCheck:
 UPDATE feeds SET
-favicon_url = :faviconURL WHERE feeds.id = :feedID;
+cached_favicon = COALESCE(:icon, cached_favicon),
+favicon_checked_at = :checkedAt
+WHERE id = :feedID;
 
 updateItunesImage:
 UPDATE feeds SET

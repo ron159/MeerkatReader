@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.capyreader.app.R
+import com.capyreader.app.refresher.FeedIconWorker
 import com.capyreader.app.ai.ArticleAiRuleRunAvailability
 import com.capyreader.app.ai.ArticleAiRuleRunStatus
 import com.capyreader.app.ai.ArticleAiRuleWorker
@@ -25,6 +27,7 @@ import com.jocmp.capy.persistence.ArticleReadingProgressRecords
 import com.jocmp.capy.persistence.ArticleRuleMatchRecords
 import com.jocmp.capy.persistence.ArticleTtsProgressRecords
 import com.jocmp.capy.preferences.getAndSet
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
@@ -106,6 +109,40 @@ class GeneralSettingsViewModel(
 
     var offlinePreserveFeedOffline by mutableStateOf(appPreferences.offlineOptions.preserveFeedOffline.get())
         private set
+
+    var autoRefreshFeedIcons by mutableStateOf(account.preferences.autoRefreshFeedIcons.get())
+        private set
+    var refreshingFeedIcons by mutableStateOf(false)
+        private set
+    var iconRefreshMessage by mutableStateOf<String?>(null)
+        private set
+
+    fun toggleAutoRefreshFeedIcons(enabled: Boolean) {
+        account.preferences.autoRefreshFeedIcons.set(enabled)
+        autoRefreshFeedIcons = enabled
+        if (enabled) FeedIconWorker.enqueue(appContext, account, appPreferences)
+    }
+
+    fun refreshFeedIcons() {
+        if (refreshingFeedIcons) return
+        refreshingFeedIcons = true
+        viewModelScope.launch {
+            try {
+                val result = account.refreshFeedIcons(force = true)
+                iconRefreshMessage = if (result.attempted == 0) {
+                    appContext.getString(R.string.settings_feed_icons_empty)
+                } else {
+                    appContext.getString(R.string.settings_feed_icons_result, result.loaded, result.attempted)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                iconRefreshMessage = appContext.getString(R.string.settings_feed_icons_failed)
+            } finally {
+                refreshingFeedIcons = false
+            }
+        }
+    }
 
     fun updateRefreshOnWiFiOnly(enabled: Boolean) {
         appPreferences.refreshOnWiFiOnly.set(enabled)

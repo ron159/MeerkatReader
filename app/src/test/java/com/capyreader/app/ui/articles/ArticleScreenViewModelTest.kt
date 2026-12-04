@@ -98,6 +98,7 @@ class ArticleScreenViewModelTest {
             every { source } returns Source.LOCAL
             coEvery { refresh(any()) } returns Result.success(Unit)
             every { preferences } returns mockk(relaxed = true) {
+                every { autoRefreshFeedIcons.get() } returns false
                 every { lastRefreshedAt } returns mockk(relaxed = true) {
                     every { get() } returns 0L
                 }
@@ -142,7 +143,8 @@ class ArticleScreenViewModelTest {
 
     @Test
     fun `entering app refreshes previously synced account once`() = runTest {
-        every { account.preferences.lastRefreshedAt.get() } returns
+        val lastRefreshedAt = account.preferences.lastRefreshedAt
+        every { lastRefreshedAt.get() } returns
             ZonedDateTime.parse("2023-11-14T22:13:20Z").toEpochSecond()
 
         val viewModel = buildViewModel()

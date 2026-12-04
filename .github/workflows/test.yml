@@ -36,6 +36,7 @@ jobs:
       - name: Set up Ruby
         uses: ruby/setup-ruby@v1
         with:
+          ruby-version: '3.3'
           bundler-cache: true
       - name: Run tests
         # Main keeps both variants; PRs run shared cases once and compile Gplay tests.

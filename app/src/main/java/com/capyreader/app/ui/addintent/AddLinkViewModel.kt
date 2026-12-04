@@ -8,7 +8,6 @@ import com.jocmp.capy.Account
 import com.jocmp.capy.Feed
 import com.jocmp.capy.accounts.AddFeedResult
 import com.jocmp.capy.accounts.FeedOption
-import com.jocmp.capy.accounts.Source
 import com.jocmp.capy.common.launchIO
 import com.jocmp.capy.common.withUIContext
 import okio.IOException
@@ -16,6 +15,7 @@ import java.net.UnknownHostException
 
 class AddLinkViewModel(
     private val account: Account,
+    private val enqueueFeedIcons: (Account) -> Unit,
     private val automaticBackupScheduler: AutomaticBackupScheduler,
 ) : ViewModel() {
     private val _feedResult = mutableStateOf<AddFeedResult?>(null)
@@ -75,10 +75,8 @@ class AddLinkViewModel(
             val result = account.addFeed(url = url)
             _feedLoading.value = false
 
-            if (result is AddFeedResult.Success && account.source == Source.LOCAL) {
-                viewModelScope.launchIO { account.reloadFavicon(result.feed.id) }
-            }
             if (result is AddFeedResult.Success) {
+                enqueueFeedIcons(account)
                 automaticBackupScheduler.enqueueAfterChange()
             }
 

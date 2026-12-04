@@ -32,6 +32,7 @@ import com.capyreader.app.transfers.AutomaticBackupScheduler
 import com.capyreader.app.ui.articles.feeds.AngleRefreshState
 import com.capyreader.app.ui.components.SearchState
 import com.capyreader.app.ui.widget.WidgetUpdater
+import com.capyreader.app.refresher.FeedIconWorker
 import com.jocmp.capy.Account
 import com.jocmp.capy.Article
 import com.jocmp.capy.ArticleAutomationRule
@@ -853,6 +854,7 @@ class ArticleScreenViewModel(
                         _showUnauthorizedMessage = UnauthorizedMessageState.SHOW
                     }
                 }
+            FeedIconWorker.enqueue(application, account, appPreferences)
             articleImageCacheCleaner.cleanup()
             articleImagePreloader.enqueue()
 

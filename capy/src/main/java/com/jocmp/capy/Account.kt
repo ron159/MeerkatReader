@@ -39,6 +39,8 @@ import com.jocmp.feedbinclient.Feedbin
 import com.jocmp.feedfinder.DefaultFeedFinder
 import com.jocmp.feedfinder.FeedFinder
 import com.jocmp.minifluxclient.Miniflux
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -47,6 +49,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import java.io.InputStream
 import java.net.URI
@@ -592,25 +595,58 @@ data class Account(
         feedRecords.clearStickyFullContent()
     }
 
+    private val iconRefreshMutex = Mutex()
+    val faviconFinder = FaviconFinder(localHttpClient, faviconPolicy, userAgent, acceptLanguage)
+
     suspend fun reloadFavicon(feedID: String) {
-        findFeed(feedID)?.let { findFavicon(it) }
+        refreshFeedIcons(force = true, feedID = feedID)
     }
 
-    private suspend fun findFavicon(feed: Feed) {
-        withIOContext {
-            val siteURL = FaviconFinder.siteURL(feed) ?: return@withIOContext
+    data class IconRefreshResult(val loaded: Int, val attempted: Int)
 
-            faviconFinder.find(siteURL)?.let {
-                feedRecords.updateFavicon(feed.id, it)
+    suspend fun refreshFeedIcons(force: Boolean = false, feedID: String? = null): IconRefreshResult =
+        iconRefreshMutex.withLock {
+            withIOContext {
+                if (!force && !preferences.autoRefreshFeedIcons.get()) {
+                    return@withIOContext IconRefreshResult(0, 0)
+                }
+                val cutoff = if (force) null else nowUTC().minusDays(1).toEpochSecond()
+                val targets = database.feedsQueries.iconRefreshTargets(feedID, cutoff).executeAsList()
+                var loaded = 0
+                var attempted = 0
+                for (batch in targets.chunked(4)) {
+                    if (!force && !preferences.autoRefreshFeedIcons.get()) break
+                    loaded += batch.map { target ->
+                        async {
+                            val icon = try {
+                                val advertised = if (delegate is MinifluxAccountDelegate) {
+                                    delegate.fetchFeedIcon(target.id)
+                                } else {
+                                    target.favicon_url?.takeIf { it.toHttpUrlOrNull() != null }
+                                }
+                                advertised?.let { faviconPolicy.load(it) }
+                                    ?: FaviconFinder.siteURL(target.site_url, target.feed_url)?.let {
+                                        faviconFinder.find(it)
+                                    }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                CapyLog.error("refresh_feed_icon", e)
+                                null
+                            }
+                            ensureActive()
+                            database.feedsQueries.recordIconCheck(icon, nowUTC().toEpochSecond(), target.id)
+                            icon != null
+                        }
+                    }.awaitAll().count { it }
+                    attempted += batch.size
+                }
+                IconRefreshResult(loaded, attempted)
             }
         }
-    }
 
     val supportsMultiFolderFeeds: Boolean
         get() = source == Source.FEEDBIN || source == Source.LOCAL
-
-    val faviconFinder
-        get() = FaviconFinder(localHttpClient, faviconPolicy, userAgent, acceptLanguage)
 
     internal suspend fun asOPML(): String {
         val opml = StringBuilder()

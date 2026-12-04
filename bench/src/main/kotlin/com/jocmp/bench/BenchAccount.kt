@@ -51,7 +51,7 @@ fun loadOrCreateAccount(benchDir: File, config: BenchConfig): Pair<AccountManage
         cacheDirectory = cacheDir.toURI(),
         databaseProvider = databaseProvider,
         preferenceStoreProvider = preferenceStoreProvider,
-        faviconPolicy = FaviconPolicy { true },
+        faviconPolicy = FaviconPolicy { it },
         userAgent = { "CapyBench/1.0" },
         acceptLanguage = "en-US",
     )

@@ -563,7 +563,7 @@ class CapyBackupFileEndToEndTest {
             database = databaseProvider.build(id),
             preferences = SharedPreferenceStoreProvider(context, secretStore).build(id),
             source = source,
-            faviconPolicy = FaviconPolicy { true },
+            faviconPolicy = FaviconPolicy { it },
             userAgent = { "BackupTest/1.0" },
             acceptLanguage = "en-US",
             delegate = delegate,

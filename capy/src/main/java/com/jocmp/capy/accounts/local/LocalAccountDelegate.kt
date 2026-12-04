@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import java.net.UnknownHostException
 import java.time.ZonedDateTime
@@ -244,6 +245,13 @@ internal class LocalAccountDelegate(
                 CapyLog.debug("refresh_feed_skip", mapOf("id" to feed.id))
                 return
             }
+
+            val feedURL = feed.feedURL.toHttpUrlOrNull()
+            database.feedsQueries.updateLocalIconSource(
+                siteURL = channel.link?.takeIf { it.isNotBlank() }?.let { feedURL?.resolve(it)?.toString() },
+                iconURL = channel.image?.url?.takeIf { it.isNotBlank() }?.let { feedURL?.resolve(it)?.toString() },
+                feedID = feed.id,
+            )
 
             val itunesImageURL = channel.itunesChannelData?.image
 

@@ -35,6 +35,7 @@ class FeedRefresher(
 
         return withContext(Dispatchers.IO) {
             val refreshSucceeded = account.refresh().isSuccess
+            FeedIconWorker.enqueue(appContext, account, appPreferences)
             articleImageCacheCleaner.cleanup()
             articleImagePreloader.enqueue()
             enqueueAiPreviewWorker()

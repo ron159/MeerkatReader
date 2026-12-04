@@ -116,14 +116,6 @@ internal class FeedRecords(private val database: Database) {
         )
     }
 
-    fun clearFavicon(feedID: String) {
-        database.feedsQueries.updateFavicon(faviconURL = null, feedID = feedID)
-    }
-
-    fun updateFavicon(feedID: String, faviconURL: String) {
-        database.feedsQueries.updateFavicon(faviconURL = faviconURL, feedID = feedID)
-    }
-
     suspend fun isFullContentEnabled(feedID: String): Boolean = withIOContext {
         database.feedsQueries.isFullContentEnabled(feedID).executeAsOneOrNull() ?: false
     }
@@ -233,6 +225,8 @@ internal class FeedRecords(private val database: Database) {
         conditionalGetRefreshedAt: Long? = null,
         offlinePolicy: String? = null,
         excludeFromAi: Boolean = false,
+        cachedFavicon: String? = null,
+        faviconCheckedAt: Long? = null,
         folderName: String? = "",
         expanded: Boolean? = false,
     ) = Feed(
@@ -241,7 +235,7 @@ internal class FeedRecords(private val database: Database) {
         title = title,
         feedURL = feedURL,
         siteURL = siteURL.orEmpty(),
-        faviconURL = faviconURL,
+        faviconURL = cachedFavicon ?: faviconURL,
         itunesImageURL = itunesImageURL,
         folderName = folderName.orEmpty(),
         count = 0,

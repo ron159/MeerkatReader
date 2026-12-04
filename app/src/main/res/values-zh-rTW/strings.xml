@@ -699,4 +699,10 @@
     <string name="article_outline_open">文章目錄</string>
     <string name="article_outline_title">目錄</string>
     <string name="actions_copy_text">複製文字</string>
+    <string name="settings_auto_refresh_feed_icons">自動重新整理訂閱來源圖示</string>
+    <string name="settings_refresh_feed_icons">立即重新整理訂閱來源圖示</string>
+    <string name="settings_refreshing_feed_icons">正在重新整理訂閱來源圖示…</string>
+    <string name="settings_feed_icons_empty">沒有可重新整理的訂閱來源</string>
+    <string name="settings_feed_icons_result">已重新整理 %1$d / %2$d 個訂閱來源圖示</string>
+    <string name="settings_feed_icons_failed">無法完成訂閱來源圖示更新</string>
 </resources>

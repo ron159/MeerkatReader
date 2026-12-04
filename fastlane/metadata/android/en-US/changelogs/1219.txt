@@ -1,0 +1,1 @@
+Feed icons now refresh automatically. Use Settings > General to refresh them immediately. If a site is unavailable, its last saved icon stays visible.

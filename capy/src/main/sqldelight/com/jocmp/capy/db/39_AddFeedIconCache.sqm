@@ -1,0 +1,2 @@
+ALTER TABLE feeds ADD COLUMN cached_favicon TEXT;
+ALTER TABLE feeds ADD COLUMN favicon_checked_at INTEGER;

@@ -47,6 +47,28 @@ class AccountTest {
     }
 
     @Test
+    fun feedIconsThrottleAutomaticChecksAndKeepLastSuccess() = runTest {
+        var snapshot: String? = "first"
+        val reader = account.copy(faviconPolicy = { snapshot })
+        val db = reader.database.feedsQueries
+        db.upsert("one", "one", "News", "", null, "https://icons.example/icon.png", null, null, false)
+        db.upsert("later", "later", "Pages", "", null, null, null, null, true)
+        assertEquals(Account.IconRefreshResult(1, 1), reader.refreshFeedIcons())
+        assertEquals("first", reader.findFeed("one")?.faviconURL)
+        assertEquals(Account.IconRefreshResult(0, 0), reader.refreshFeedIcons())
+        reader.preferences.autoRefreshFeedIcons.set(false)
+        db.recordIconCheck(null, 0, "one")
+        assertEquals(Account.IconRefreshResult(0, 0), reader.refreshFeedIcons())
+        snapshot = "replacement"
+        assertEquals(Account.IconRefreshResult(1, 1), reader.refreshFeedIcons(force = true))
+        assertEquals("replacement", reader.findFeed("one")?.faviconURL)
+        snapshot = null
+        assertEquals(Account.IconRefreshResult(0, 1), reader.refreshFeedIcons(force = true))
+        assertEquals("replacement", reader.findFeed("one")?.faviconURL)
+        assertNull(db.find("later").executeAsOne().favicon_checked_at)
+    }
+
+    @Test
     fun refresh() = runTest {
         val oldArticle = ArticleFixture(database = account.database).create(
             publishedAt = nowUTC().minusMonths(4).toEpochSecond()

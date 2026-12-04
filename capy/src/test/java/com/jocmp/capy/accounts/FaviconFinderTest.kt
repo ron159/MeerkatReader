@@ -11,7 +11,7 @@ import kotlin.test.assertNull
 
 class FaviconFinderTest {
     private val baseURL = "https://example.com"
-    private val acceptAll = FaviconPolicy { true }
+    private val acceptAll = FaviconPolicy { it }
     private lateinit var faviconFinder: FaviconFinder
 
     @Before
@@ -52,7 +52,7 @@ class FaviconFinderTest {
         var callCount = 0
         val rejectFirst = FaviconPolicy {
             callCount++
-            callCount > 1
+            it.takeIf { callCount > 1 }
         }
         val finder = FaviconFinder(OkHttpClient(), rejectFirst)
 

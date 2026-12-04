@@ -6,6 +6,7 @@ import com.capyreader.app.ai.AiChatClient
 import com.capyreader.app.ai.ArticleAiRepository
 import com.capyreader.app.ai.OpenAiCompatibleChatClient
 import com.capyreader.app.offline.ArticleOfflineAudioStore
+import com.capyreader.app.refresher.FeedIconWorker
 import com.capyreader.app.preferences.AppPreferences
 import com.capyreader.app.tts.AndroidArticleTtsEngine
 import com.capyreader.app.tts.ArticleTtsController
@@ -22,12 +23,14 @@ internal val articlesModule = module {
     factory {
         AddFeedViewModel(
             account = get(),
+            enqueueFeedIcons = { account -> FeedIconWorker.enqueue(get(), account, get()) },
             automaticBackupScheduler = get(),
         )
     }
     factory {
         AddLinkViewModel(
             account = get(),
+            enqueueFeedIcons = { account -> FeedIconWorker.enqueue(get(), account, get()) },
             automaticBackupScheduler = get(),
         )
     }

@@ -85,6 +85,28 @@ fun GeneralSettingsPanel(
         LocalFilterKeywords provides filterKeywords
     ) {
         GeneralSettingsPanelView(
+            feedIconSettings = {
+                RowItem {
+                    TextSwitch(
+                        checked = viewModel.autoRefreshFeedIcons,
+                        onCheckedChange = viewModel::toggleAutoRefreshFeedIcons,
+                        title = stringResource(R.string.settings_auto_refresh_feed_icons),
+                    )
+                }
+                ListItem(
+                    modifier = Modifier.clickable(enabled = !viewModel.refreshingFeedIcons) {
+                        viewModel.refreshFeedIcons()
+                    },
+                    headlineContent = { Text(stringResource(R.string.settings_refresh_feed_icons)) },
+                    supportingContent = {
+                        if (viewModel.refreshingFeedIcons) {
+                            Text(stringResource(R.string.settings_refreshing_feed_icons))
+                        } else {
+                            viewModel.iconRefreshMessage?.let { Text(it) }
+                        }
+                    },
+                )
+            },
             source = viewModel.source,
             onNavigateToNotifications = onNavigateToNotifications,
             refreshInterval = viewModel.refreshInterval,
@@ -111,6 +133,7 @@ fun GeneralSettingsPanelView(
     updateOpenLinksInternally: (canOpenLinksInternally: Boolean) -> Unit,
     updateStickyFullContent: (enable: Boolean) -> Unit,
     enableStickyFullContent: Boolean,
+    feedIconSettings: @Composable () -> Unit = {},
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -129,6 +152,7 @@ fun GeneralSettingsPanelView(
                         title = stringResource(R.string.settings_refresh_on_wifi_only),
                     )
                 }
+                feedIconSettings()
                 NotificationsListItem(
                     onNavigate = onNavigateToNotifications,
                     refreshInterval = refreshInterval,

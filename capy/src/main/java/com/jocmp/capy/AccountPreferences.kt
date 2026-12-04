@@ -46,6 +46,9 @@ class AccountPreferences(
     val canSaveArticleExternally: Preference<Boolean>
         get() = store.getBoolean("can_save_article_externally", false)
 
+    val autoRefreshFeedIcons: Preference<Boolean>
+        get() = store.getBoolean("auto_refresh_feed_icons", true)
+
     val lastRefreshedAt: Preference<Long>
         get() = store.getLong("last_refreshed_at", 0L)
 
