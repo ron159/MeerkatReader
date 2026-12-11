@@ -61,6 +61,7 @@ class ArticleRenderer(
             "font_family" to fontFamily.slug,
             "font_preload" to fontPreload(fontFamily),
             "image_preload" to imagePreload(article, hideImages),
+            "full_content_scripts" to fullContentScripts(article),
             "pre_white_space" to preWhiteSpace(enableHorizontalPagination),
             "code_overflow_x" to codeOverflowX(enableHorizontalPagination),
             "code_overflow_wrap" to codeOverflowWrap(enableHorizontalPagination),
@@ -153,6 +154,17 @@ class ArticleRenderer(
                 <link rel="preload" href="https://appassets.androidplatform.net/res/font/${fontFamily.slug}.ttf" as="font" type="font/ttf" crossorigin>
                 """
         }
+    }
+
+    private fun fullContentScripts(article: Article): String {
+        if (!article.parseFullContent) {
+            return ""
+        }
+
+        return """
+            <script type="text/javascript" src="https://appassets.androidplatform.net/assets/mercury-parser.js"></script>
+            <script type="text/javascript" src="https://appassets.androidplatform.net/assets/full-content.js"></script>
+        """.trimIndent()
     }
 
     private fun imagePreload(article: Article, hideImages: Boolean): String {

@@ -4,6 +4,9 @@ import android.webkit.WebView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.capyreader.app.preferences.AppPreferences
@@ -25,39 +28,55 @@ fun ArticleStyleListener(webView: WebView?, appPreferences: AppPreferences = koi
 
     val colors = articleTemplateColors()
 
-    LaunchedEffect(fontFamily) {
-        if (webView != null) {
+    var appliedFontFamily by androidx.compose.runtime.remember(webView) { androidx.compose.runtime.mutableStateOf(fontFamily) }
+    var appliedTextSize by androidx.compose.runtime.remember(webView) { androidx.compose.runtime.mutableStateOf(textSize) }
+    var appliedThemeKey by androidx.compose.runtime.remember(webView) { androidx.compose.runtime.mutableStateOf(Triple(appTheme, themeMode, pureBlackDarkMode)) }
+    var appliedTitleFontSize by androidx.compose.runtime.remember(webView) { androidx.compose.runtime.mutableStateOf(titleFontSize) }
+    var appliedTitleAlignment by androidx.compose.runtime.remember(webView) { androidx.compose.runtime.mutableStateOf(titleTextAlignment) }
+    var appliedTitleFont by androidx.compose.runtime.remember(webView) {
+        androidx.compose.runtime.mutableStateOf(if (titleFollowsBodyFont) fontFamily else FontOption.SYSTEM_DEFAULT)
+    }
+
+    LaunchedEffect(webView, fontFamily) {
+        if (webView != null && appliedFontFamily != fontFamily) {
+            appliedFontFamily = fontFamily
             updateFontFamily(webView, fontFamily)
         }
     }
 
-    LaunchedEffect(textSize) {
-        if (webView != null) {
+    LaunchedEffect(webView, textSize) {
+        if (webView != null && appliedTextSize != textSize) {
+            appliedTextSize = textSize
             updateFontSize(webView, textSize)
         }
     }
 
-    LaunchedEffect(appTheme, themeMode, pureBlackDarkMode) {
-        if (webView != null) {
+    val themeKey = Triple(appTheme, themeMode, pureBlackDarkMode)
+    LaunchedEffect(webView, themeKey) {
+        if (webView != null && appliedThemeKey != themeKey) {
+            appliedThemeKey = themeKey
             updateThemeColors(webView, colors)
         }
     }
 
-    LaunchedEffect(titleFontSize) {
-        if (webView != null) {
+    LaunchedEffect(webView, titleFontSize) {
+        if (webView != null && appliedTitleFontSize != titleFontSize) {
+            appliedTitleFontSize = titleFontSize
             updateTitleFontSize(webView, titleFontSize)
         }
     }
 
-    LaunchedEffect(titleTextAlignment) {
-        if (webView != null) {
+    LaunchedEffect(webView, titleTextAlignment) {
+        if (webView != null && appliedTitleAlignment != titleTextAlignment) {
+            appliedTitleAlignment = titleTextAlignment
             updateTitleAlignment(webView, titleTextAlignment)
         }
     }
 
-    LaunchedEffect(titleFollowsBodyFont, fontFamily) {
-        if (webView != null) {
-            val titleFont = if (titleFollowsBodyFont) fontFamily else FontOption.SYSTEM_DEFAULT
+    val titleFont = if (titleFollowsBodyFont) fontFamily else FontOption.SYSTEM_DEFAULT
+    LaunchedEffect(webView, titleFont) {
+        if (webView != null && appliedTitleFont != titleFont) {
+            appliedTitleFont = titleFont
             updateTitleFontFamily(webView, titleFont)
         }
     }

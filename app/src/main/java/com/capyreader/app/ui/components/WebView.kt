@@ -57,21 +57,26 @@ fun WebView(
     initialScrollPercent: Double = 0.0,
 ) {
     val timeFormats = LocalTimeFormats.current
+    androidx.compose.runtime.LaunchedEffect(state, article, showImages, articleTopMarginPx, timeFormats) {
+        if (article != null) {
+            state.loadHtmlAsync(article, showImages, timeFormats, articleTopMarginPx)
+            state.restoreScrollPercent(article.id, initialScrollPercent)
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(state, article?.id, initialScrollPercent) {
+        if (article != null && initialScrollPercent > 0.0) {
+            state.restoreScrollPercent(article.id, initialScrollPercent)
+        }
+    }
     AndroidView(
         modifier = modifier,
         factory = { state.webView },
-        update = {
-            article?.let {
-                state.loadHtml(article, showImages, timeFormats, articleTopMarginPx)
-                state.restoreScrollPercent(article.id, initialScrollPercent)
-            }
-        }
     )
 }
 
 class AccompanistWebViewClient(
     private val assetLoader: WebViewAssetLoader,
-    private val onOpenLink: (url: Uri) -> Unit,
+    var onOpenLink: (url: Uri) -> Unit,
     private val httpClient: OkHttpClient,
 ) : WebViewClient(),
     KoinComponent {
@@ -166,7 +171,7 @@ class AccompanistWebViewClient(
 @Stable
 class WebViewState(
     private val renderer: ArticleRenderer,
-    private val colors: Map<String, String>,
+    private var colors: Map<String, String>,
     private val enableNativeScroll: Boolean,
     internal val webView: WebView,
     private val onArticleOutlineChanged: (List<ArticleOutlineItem>) -> Unit,
@@ -177,23 +182,46 @@ class WebViewState(
     private var currentAudioUrl: String? = null
     private var isAudioPlaying: Boolean = false
     private var articleOutlineTargetIDs = emptySet<String>()
+    private var isDestroyed: Boolean = false
 
-    init {
-        loadEmpty()
+    fun updateColors(newColors: Map<String, String>) {
+        colors = newColors
     }
 
-    fun loadHtml(
+    suspend fun loadHtmlAsync(
         article: Article,
         showImages: Boolean,
         timeFormats: DisplayTimeFormats,
         articleTopMarginPx: Int,
     ) {
+        if (isDestroyed) return
+
         val id = article.id
-        val hash = listOf(article.content, showImages, articleTopMarginPx).hashCode()
+        var hash = article.content.hashCode()
+        hash = 31 * hash + showImages.hashCode()
+        hash = 31 * hash + articleTopMarginPx
 
         if (id == htmlId && hash == contentHash) {
             return
         }
+
+        val currentColors = colors
+        val context = webView.context
+        val byline = article.byline(context = context, formats = timeFormats)
+        val feedName = article.displayFeedName(context)
+
+        val html = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            renderer.render(
+                article,
+                hideImages = !showImages,
+                byline = byline,
+                colors = currentColors,
+                feedName = feedName,
+                articleTopMargin = "${articleTopMarginPx}px",
+            )
+        }
+
+        if (isDestroyed) return
 
         webView.isVerticalScrollBarEnabled = enableNativeScroll
         htmlId = id
@@ -206,15 +234,6 @@ class WebViewState(
         val client = webView.webViewClient as? AccompanistWebViewClient
         client?.pageUrl = article.url?.toString()
 
-        val html = renderer.render(
-            article,
-            hideImages = !showImages,
-            byline = article.byline(context = webView.context, formats = timeFormats),
-            colors = colors,
-            feedName = article.displayFeedName(webView.context),
-            articleTopMargin = "${articleTopMarginPx}px",
-        )
-
         webView.loadDataWithBaseURL(
             null,
             html,
@@ -222,6 +241,18 @@ class WebViewState(
             "UTF-8",
             null,
         )
+    }
+
+    fun detach() {
+        isDestroyed = true
+    }
+
+    fun destroy() {
+        if (isDestroyed) return
+        isDestroyed = true
+        webView.stopLoading()
+        webView.removeJavascriptInterface(WebViewInterface.INTERFACE_NAME)
+        webView.destroy()
     }
 
     fun restoreScrollPercent(articleID: String, scrollPercent: Double) {
@@ -321,6 +352,7 @@ fun rememberWebViewState(
 ): WebViewState {
     val colors = articleTemplateColors()
     val context = LocalContext.current
+    val pool = LocalArticleWebViewPool.current
     val edgeSwipeTriggerDistancePx = with(LocalDensity.current) { 80.dp.toPx() }
     val currentAudioUrlState by rememberUpdatedState(currentAudioUrl)
     val isAudioPlayingState by rememberUpdatedState(isAudioPlaying)
@@ -328,70 +360,82 @@ fun rememberWebViewState(
     val scrollProgressChangedState by rememberUpdatedState(onScrollProgressChanged)
     val articleOutlineChangedState by rememberUpdatedState(onArticleOutlineChanged)
     val textCopyDialogState by rememberUpdatedState(onRequestTextCopyDialog)
+    val navigateToMediaState by rememberUpdatedState(onNavigateToMedia)
+    val requestLinkDialogState by rememberUpdatedState(onRequestLinkDialog)
+    val requestImageDialogState by rememberUpdatedState(onRequestImageDialog)
+    val openAudioPlayerState by rememberUpdatedState(onOpenAudioPlayer)
+    val pauseAudioState by rememberUpdatedState(onPauseAudio)
+    val openLinkState by rememberUpdatedState(onOpenLink)
     val enableTopSwipeState = rememberUpdatedState(enableTopSwipe)
     val enableBottomSwipeState = rememberUpdatedState(enableBottomSwipe)
     val swipeDownFromTopState = rememberUpdatedState(onSwipeDownFromTop)
     val swipeUpFromBottomState = rememberUpdatedState(onSwipeUpFromBottom)
     val edgeSwipeTriggerDistanceState = rememberUpdatedState(edgeSwipeTriggerDistancePx)
 
-    val client = remember {
-        AccompanistWebViewClient(
-            assetLoader = WebViewAssetLoader.Builder()
-                .addPathHandler("/assets/", AssetsPathHandler(context))
-                .addPathHandler("/res/", ResourcesPathHandler(context))
-                .addPathHandler("/article-images/", ArticleImagePathHandler(articleImageStore))
-                .build(),
-            onOpenLink = onOpenLink,
-            httpClient = httpClient,
-        )
-    }
+    val (pooledEntry, state) = remember(pool) {
+        val pooled = pool?.acquire(context, httpClient, articleImageStore)
+        val client: AccompanistWebViewClient
+        val webViewInterface: WebViewInterface
+        val webView: WebView
 
-    return remember {
-        val webViewInterface = WebViewInterface(
-            navigateToMedia = { onNavigateToMedia(it) },
-            onRequestLinkDialog = onRequestLinkDialog,
-            onRequestImageDialog = onRequestImageDialog,
-            onOpenAudioPlayer = onOpenAudioPlayer,
-            onPauseAudio = onPauseAudio,
-        )
-
-        val webView = WebView(context).apply {
-            settings.apply {
-                javaScriptEnabled = true
-                mediaPlaybackRequiresUserGesture = false
-                domStorageEnabled = true
-            }
-            isVerticalScrollBarEnabled = false
-            isHorizontalScrollBarEnabled = false
-
-            setOnLongClickListener {
-                hitTestResult.type == SRC_ANCHOR_TYPE
-            }
-
-            addJavascriptInterface(webViewInterface, WebViewInterface.INTERFACE_NAME)
-
-            setBackgroundColor(android.graphics.Color.TRANSPARENT)
-
-            webViewClient = client
-
-            setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
-                scrollChangedState(scrollY, oldScrollY)
-                scrollProgressChangedState(scrollY.toScrollPercent(this))
-            }
-
-            setOnTouchListener(
-                WebViewEdgeSwipeTouchListener(
-                    touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat(),
-                    triggerDistancePx = { edgeSwipeTriggerDistanceState.value },
-                    isTopSwipeEnabled = { enableTopSwipeState.value },
-                    isBottomSwipeEnabled = { enableBottomSwipeState.value },
-                    onSwipeDownFromTop = { swipeDownFromTopState.value.invoke() },
-                    onSwipeUpFromBottom = { swipeUpFromBottomState.value.invoke() },
-                )
+        if (pooled != null) {
+            client = pooled.client
+            webViewInterface = pooled.webViewInterface
+            webView = pooled.webView
+        } else {
+            webViewInterface = WebViewInterface()
+            client = AccompanistWebViewClient(
+                assetLoader = WebViewAssetLoader.Builder()
+                    .addPathHandler("/assets/", AssetsPathHandler(context))
+                    .addPathHandler("/res/", ResourcesPathHandler(context))
+                    .addPathHandler("/article-images/", ArticleImagePathHandler(articleImageStore))
+                    .build(),
+                onOpenLink = {},
+                httpClient = httpClient,
             )
+            webView = WebView(context).apply {
+                settings.apply {
+                    javaScriptEnabled = true
+                    mediaPlaybackRequiresUserGesture = false
+                    domStorageEnabled = true
+                }
+                isVerticalScrollBarEnabled = false
+                isHorizontalScrollBarEnabled = false
+
+                setOnLongClickListener {
+                    hitTestResult.type == SRC_ANCHOR_TYPE
+                }
+
+                addJavascriptInterface(webViewInterface, WebViewInterface.INTERFACE_NAME)
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                webViewClient = client
+            }
         }
 
-        WebViewState(
+        client.onOpenLink = { openLinkState(it) }
+        webViewInterface.navigateToMedia = { navigateToMediaState(it) }
+        webViewInterface.onRequestLinkDialog = { requestLinkDialogState(it) }
+        webViewInterface.onRequestImageDialog = { requestImageDialogState(it) }
+        webViewInterface.onOpenAudioPlayer = { openAudioPlayerState(it) }
+        webViewInterface.onPauseAudio = { pauseAudioState() }
+
+        webView.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+            scrollChangedState(scrollY, oldScrollY)
+            scrollProgressChangedState(scrollY.toScrollPercent(webView))
+        }
+
+        webView.setOnTouchListener(
+            WebViewEdgeSwipeTouchListener(
+                touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat(),
+                triggerDistancePx = { edgeSwipeTriggerDistanceState.value },
+                isTopSwipeEnabled = { enableTopSwipeState.value },
+                isBottomSwipeEnabled = { enableBottomSwipeState.value },
+                onSwipeDownFromTop = { swipeDownFromTopState.value.invoke() },
+                onSwipeUpFromBottom = { swipeUpFromBottomState.value.invoke() },
+            )
+        )
+
+        val webViewState = WebViewState(
             renderer,
             colors,
             enableNativeScroll = true,
@@ -409,7 +453,24 @@ fun rememberWebViewState(
                 }
             }
         }
+
+        pooled to webViewState
     }
+
+    state.updateColors(colors)
+
+    androidx.compose.runtime.DisposableEffect(state, pool, pooledEntry) {
+        onDispose {
+            if (pool != null && pooledEntry != null) {
+                state.detach()
+                pool.release(pooledEntry)
+            } else {
+                state.destroy()
+            }
+        }
+    }
+
+    return state
 }
 
 private fun WebView.maxScrollY(): Int {

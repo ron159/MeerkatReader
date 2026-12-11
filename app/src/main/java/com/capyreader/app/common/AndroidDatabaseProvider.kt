@@ -27,6 +27,10 @@ class AndroidDatabaseProvider(private val context: Context) : DatabaseProvider {
                     try {
                         db.enableWriteAheadLogging()
                         db.execSQL("PRAGMA synchronous = NORMAL")
+                        db.execSQL("PRAGMA temp_store = MEMORY")
+                        db.execSQL("PRAGMA cache_size = -16000")
+                        db.query("PRAGMA busy_timeout = 5000").close()
+                        db.query("PRAGMA mmap_size = 67108864").close()
                     } catch (e: Exception) {
                         CapyLog.error("androiddb", e)
                     }

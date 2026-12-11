@@ -14,7 +14,6 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.jsoup)
     implementation(libs.moshi)
-    implementation(libs.moshi.converter)
     ksp(libs.moshi.kotlin.codegen)
     testImplementation(kotlin("test"))
     testImplementation(kotlin("test-common"))

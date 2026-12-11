@@ -35,9 +35,11 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -182,16 +184,21 @@ private fun ImagePage(
         rememberZoomableState(zoomSpec = ZoomSpec(maxZoomFactor = 4f))
     )
 
+    val context = LocalContext.current
+    val imageRequest = remember(context, imageData) {
+        ImageRequest.Builder(context)
+            .data(imageData)
+            .listener(
+                onError = { _, _ ->
+                    showError = true
+                },
+            )
+            .build()
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         ZoomableAsyncImage(
-            model = ImageRequest.Builder(LocalContext.current)
-                .data(imageData)
-                .listener(
-                    onError = { _, _ ->
-                        showError = true
-                    },
-                )
-                .build(),
+            model = imageRequest,
             state = imageState,
             contentDescription = imageItem.altText,
             onClick = { onToggleOverlay() },
@@ -224,13 +231,18 @@ fun MediaScaffold(
         }
     )
 
-    val isOverlayVisible = showOverlay && swiperState.progress == 0f
+    val isOverlayVisible by remember(showOverlay, swiperState) {
+        derivedStateOf { showOverlay && swiperState.progress == 0f }
+    }
     val snackbarHostState = remember { SnackbarHostState() }
 
     Scaffold(
-        containerColor = Color.Black.copy(alpha = 1f - swiperState.progress),
+        containerColor = Color.Transparent,
         modifier = Modifier
-            .fillMaxSize(),
+            .fillMaxSize()
+            .drawBehind {
+                drawRect(Color.Black.copy(alpha = 1f - swiperState.progress))
+            },
         snackbarHost = {
             Box(
                 contentAlignment = Alignment.TopCenter,

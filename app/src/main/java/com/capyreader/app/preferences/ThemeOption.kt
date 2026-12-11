@@ -52,13 +52,3 @@ enum class AppTheme {
         val default = MONET.normalized()
     }
 }
-
-data class ThemePreference(
-    val themeMode: ThemeMode = ThemeMode.default,
-    val appTheme: AppTheme = AppTheme.default,
-    val pureBlackDarkMode: Boolean = false
-) {
-    companion object {
-        val default = ThemePreference()
-    }
-}

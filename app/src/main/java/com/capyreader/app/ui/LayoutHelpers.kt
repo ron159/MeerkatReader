@@ -13,11 +13,6 @@ fun isExpanded(): Boolean {
 }
 
 @Composable
-fun isLarge(): Boolean {
-    return currentWindowSizeClass().isWidthAtLeastBreakpoint(1000)
-}
-
-@Composable
 fun isCompact(): Boolean {
     return currentWindowSizeClass().minWidthDp < WIDTH_DP_EXPANDED_LOWER_BOUND
 }

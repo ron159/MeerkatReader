@@ -1,0 +1,14 @@
+CREATE INDEX IF NOT EXISTS articles_published_at_id_index
+ON articles(published_at DESC, id DESC);
+
+CREATE INDEX IF NOT EXISTS article_statuses_full_covering_index
+ON article_statuses(article_id, read, starred, last_read_at, last_unstarred_at);
+
+CREATE INDEX IF NOT EXISTS article_image_assets_status_updated_at_index
+ON article_image_assets(status, updated_at);
+
+CREATE INDEX IF NOT EXISTS article_statuses_read_updated_at_index
+ON article_statuses(read, updated_at);
+
+CREATE INDEX IF NOT EXISTS feeds_feed_url_index
+ON feeds(feed_url);

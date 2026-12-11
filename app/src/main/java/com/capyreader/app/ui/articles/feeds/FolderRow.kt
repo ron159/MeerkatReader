@@ -68,23 +68,25 @@ fun FolderRow(
                 },
             )
 
-            FolderActionMenu(
-                expanded = showMenu,
-                folderTitle = folder.title,
-                onDismissMenuRequest = { setShowMenu(false) },
-                onRemoveRequest = { title, completion ->
-                    actions.removeFolder(title, completion)
-                },
-                onMarkAllRead = {
-                    onMarkAllRead(
-                        ArticleFilter.Folders(
-                            folderTitle = folder.title,
-                            folderStatus = filter.status,
+            if (showMenu) {
+                FolderActionMenu(
+                    expanded = true,
+                    folderTitle = folder.title,
+                    onDismissMenuRequest = { setShowMenu(false) },
+                    onRemoveRequest = { title, completion ->
+                        actions.removeFolder(title, completion)
+                    },
+                    onMarkAllRead = {
+                        onMarkAllRead(
+                            ArticleFilter.Folders(
+                                folderTitle = folder.title,
+                                folderStatus = filter.status,
+                            )
                         )
-                    )
-                },
-                source = source,
-            )
+                    },
+                    source = source,
+                )
+            }
         }
         AnimatedVisibility(
             expanded,

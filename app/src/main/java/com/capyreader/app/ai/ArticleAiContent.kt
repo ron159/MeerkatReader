@@ -61,7 +61,7 @@ fun Article.plainTextContent(): String {
     val html = content.ifBlank { defaultContent }
     return Html.fromHtml(html, Html.FROM_HTML_MODE_LEGACY)
         .toString()
-        .replace(Regex("\\n{3,}"), "\n\n")
+        .replace(EXCESS_NEWLINES_REGEX, "\n\n")
         .trim()
 }
 
@@ -273,19 +273,37 @@ private fun countTextBlocks(element: Element): Int {
     return childCount + ownTextCount
 }
 
+private val TEXT_BLOCK_TAGS = setOf(
+    "p",
+    "li",
+    "blockquote",
+    "figcaption",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+)
+
+private val MEDIA_TAGS = setOf(
+    "img",
+    "picture",
+    "source",
+    "video",
+    "audio",
+    "iframe",
+    "object",
+    "embed",
+    "svg",
+    "canvas",
+)
+
+private val EXCESS_NEWLINES_REGEX = Regex("\\n{3,}")
+private val PARAGRAPH_SPLIT_REGEX = Regex("\\n\\s*\\n")
+
 private fun Element.isTextBlock(): Boolean {
-    return tagName() in setOf(
-        "p",
-        "li",
-        "blockquote",
-        "figcaption",
-        "h1",
-        "h2",
-        "h3",
-        "h4",
-        "h5",
-        "h6",
-    )
+    return tagName() in TEXT_BLOCK_TAGS
 }
 
 private fun Element.hasPreservedDescendant(): Boolean {
@@ -302,18 +320,7 @@ private fun Element.isPreservedElement(): Boolean {
 }
 
 private fun Element.isMediaElement(): Boolean {
-    return tagName() in setOf(
-        "img",
-        "picture",
-        "source",
-        "video",
-        "audio",
-        "iframe",
-        "object",
-        "embed",
-        "svg",
-        "canvas",
-    )
+    return tagName() in MEDIA_TAGS
 }
 
 private val STRUCTURED_TAGS = setOf(
@@ -343,7 +350,7 @@ private fun String.toArticleHtml(): String {
 private fun String.toPlainBlocks(): List<String> {
     return trim()
         .replace("\r\n", "\n")
-        .split(Regex("\\n\\s*\\n"))
+        .split(PARAGRAPH_SPLIT_REGEX)
         .map { it.trim() }
         .filter { it.isNotBlank() }
 }

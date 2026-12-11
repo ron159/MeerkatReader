@@ -282,90 +282,136 @@ internal class LocalAccountDelegate(
         cutoffDate: ZonedDateTime?,
         updatedAt: ZonedDateTime = nowUTC()
     ) {
+        if (items.isEmpty()) return
+
+        val cutoffEpoch = cutoffDate?.toEpochSecond()
+        val prepared = items.mapNotNull { item ->
+            val publishedAt = published(item.pubDate, fallback = updatedAt).toEpochSecond()
+            if (cutoffEpoch != null && publishedAt <= cutoffEpoch) {
+                return@mapNotNull null
+            }
+
+            val parsedItem = ParsedItem(
+                item,
+                siteURL = feed.siteURL
+            )
+            val id = parsedItem.id ?: return@mapNotNull null
+            val contentHTML = parsedItem.contentHTML
+            val summary = parsedItem.summary
+            val automation = articleAutomation.evaluate(
+                ArticleAutomationArticle(
+                    title = parsedItem.title,
+                    author = parsedItem.author,
+                    summary = summary,
+                    contentHTML = contentHTML,
+                    feedTitle = feed.title,
+                    feedURL = feed.feedURL,
+                )
+            )
+
+            PreparedLocalArticle(
+                id = id,
+                item = item,
+                parsedItem = parsedItem,
+                publishedAt = publishedAt,
+                summary = summary,
+                contentHTML = contentHTML,
+                automation = automation,
+            )
+        }
+
+        if (prepared.isEmpty()) return
+
+        val existingIDs = articleRecords
+            .existingArticleIDs(prepared.map { it.id })
+            .toMutableSet()
+
+        val imageRefsByID = HashMap<String, List<com.jocmp.capy.articles.ArticleImageRef>>()
+        prepared.forEach { entry ->
+            if (!entry.automation.mute && entry.id !in existingIDs) {
+                imageRefsByID[entry.id] = articleImageRecords.extractRefs(
+                    contentHTML = entry.contentHTML,
+                    articleURL = entry.parsedItem.url,
+                    siteURL = feed.siteURL,
+                )
+            }
+        }
+
         database.transactionWithErrorHandling {
-            items.forEach { item ->
-                val publishedAt = published(item.pubDate, fallback = updatedAt).toEpochSecond()
-                val parsedItem = ParsedItem(
-                    item,
-                    siteURL = feed.siteURL
-                )
+            prepared.forEach { entry ->
+                val parsedItem = entry.parsedItem
+                val automation = entry.automation
 
-                val withinCutoff = cutoffDate == null || publishedAt > cutoffDate.toEpochSecond()
-                val automation = articleAutomation.evaluate(
-                    ArticleAutomationArticle(
-                        title = parsedItem.title,
-                        author = parsedItem.author,
-                        summary = parsedItem.summary,
-                        contentHTML = parsedItem.contentHTML,
-                        feedTitle = feed.title,
-                        feedURL = feed.feedURL,
-                    )
-                )
-
-                if (parsedItem.id != null && withinCutoff && automation.mute) {
+                if (automation.mute) {
                     articleAutomation.logMatches(
-                        articleID = parsedItem.id,
+                        articleID = entry.id,
                         result = automation,
                         matchedAt = updatedAt,
                     )
-                    articleAutomation.clearMutedArticle(parsedItem.id)
+                    articleAutomation.clearMutedArticle(entry.id)
                     return@forEach
                 }
 
-                if (parsedItem.id != null && withinCutoff) {
-                    val isNewArticle = !database.articlesQueries
-                        .articleExists(parsedItem.id)
-                        .executeAsOne()
-                    val enclosureType = parsedItem.enclosures.firstOrNull()?.type
-                    val contentHTML = parsedItem.contentHTML
+                val isNewArticle = existingIDs.add(entry.id)
+                val enclosureType = parsedItem.enclosures.firstOrNull()?.type
 
-                    database.articlesQueries.create(
-                        id = parsedItem.id,
-                        feed_id = feed.id,
-                        title = parsedItem.title,
-                        author = item.author,
-                        content_html = contentHTML,
-                        url = parsedItem.url,
-                        summary = item.summary,
-                        extracted_content_url = null,
-                        image_url = parsedItem.imageURL,
-                        published_at = publishedAt,
-                        enclosure_type = enclosureType,
-                    )
+                database.articlesQueries.create(
+                    id = entry.id,
+                    feed_id = feed.id,
+                    title = parsedItem.title,
+                    author = entry.item.author,
+                    content_html = entry.contentHTML,
+                    url = parsedItem.url,
+                    summary = entry.summary,
+                    extracted_content_url = null,
+                    image_url = parsedItem.imageURL,
+                    published_at = entry.publishedAt,
+                    enclosure_type = enclosureType,
+                )
+
+                imageRefsByID[entry.id]?.let { refs ->
                     articleImageRecords.replaceArticleRefs(
-                        articleID = parsedItem.id,
-                        contentHTML = contentHTML,
-                        articleURL = parsedItem.url,
-                        siteURL = feed.siteURL,
+                        articleID = entry.id,
+                        refs = refs,
                     )
+                }
 
-                    articleRecords.createStatus(
-                        articleID = parsedItem.id,
+                articleRecords.createStatus(
+                    articleID = entry.id,
+                    updatedAt = updatedAt,
+                    read = false
+                )
+
+                if (isNewArticle) {
+                    articleAutomation.applyLocalActions(
+                        articleID = entry.id,
+                        result = automation,
                         updatedAt = updatedAt,
-                        read = false
                     )
+                }
 
-                    if (isNewArticle) {
-                        articleAutomation.applyLocalActions(
-                            articleID = parsedItem.id,
-                            result = automation,
-                            updatedAt = updatedAt,
-                        )
-                    }
-
-                    parsedItem.enclosures.forEach {
-                        enclosureRecords.create(
-                            url = it.url.toString(),
-                            type = it.type,
-                            articleID = parsedItem.id,
-                            itunesDurationSeconds = it.itunesDurationSeconds?.toString(),
-                            itunesImage = it.itunesImage,
-                        )
-                    }
+                parsedItem.enclosures.forEach {
+                    enclosureRecords.create(
+                        url = it.url.toString(),
+                        type = it.type,
+                        articleID = entry.id,
+                        itunesDurationSeconds = it.itunesDurationSeconds?.toString(),
+                        itunesImage = it.itunesImage,
+                    )
                 }
             }
         }
     }
+
+    private data class PreparedLocalArticle(
+        val id: String,
+        val item: RssItem,
+        val parsedItem: ParsedItem,
+        val publishedAt: Long,
+        val summary: String?,
+        val contentHTML: String?,
+        val automation: com.jocmp.capy.ArticleAutomationResult,
+    )
 
     private fun upsertFeed(
         feed: ParserFeed,

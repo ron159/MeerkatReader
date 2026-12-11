@@ -15,11 +15,14 @@ fun rememberAccentColor(faviconURL: String?): Color? {
     faviconURL ?: return null
 
     val isDark = LocalAppTheme.current.isDark
-    var color by remember(faviconURL, isDark) { mutableStateOf<Color?>(null) }
-    val context = LocalContext.current
+    val cached = remember(faviconURL, isDark) { FaviconColorCache.getCached(faviconURL, isDark) }
+    var color by remember(faviconURL, isDark) { mutableStateOf(cached) }
 
-    LaunchedEffect(faviconURL, isDark) {
-        color = FaviconColorCache.getColor(faviconURL, context, isDark)
+    if (color == null) {
+        val context = LocalContext.current
+        LaunchedEffect(faviconURL, isDark) {
+            color = FaviconColorCache.getColor(faviconURL, context, isDark)
+        }
     }
 
     return color

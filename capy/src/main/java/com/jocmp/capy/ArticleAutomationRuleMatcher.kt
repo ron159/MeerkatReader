@@ -71,23 +71,23 @@ private fun fieldsFor(
     field: ArticleRuleField,
     article: ArticleAutomationArticle,
 ): List<String> {
-    val content = "${article.summary.orEmpty()}\n${article.contentHTML.orEmpty()}"
-
     return when (field) {
         ArticleRuleField.ANY -> listOf(
             article.feedTitle,
             article.feedURL,
             article.title.orEmpty(),
             article.author.orEmpty(),
-            content,
+            "${article.summary.orEmpty()}\n${article.contentHTML.orEmpty()}",
         )
 
         ArticleRuleField.FEED -> listOf(article.feedTitle, article.feedURL)
         ArticleRuleField.AUTHOR -> listOf(article.author.orEmpty())
         ArticleRuleField.TITLE -> listOf(article.title.orEmpty())
-        ArticleRuleField.CONTENT -> listOf(content)
+        ArticleRuleField.CONTENT -> listOf("${article.summary.orEmpty()}\n${article.contentHTML.orEmpty()}")
     }
 }
+
+private val compiledRegexCache = java.util.concurrent.ConcurrentHashMap<String, Regex?>()
 
 private fun matchesRegex(value: String, query: String): Boolean {
     val pattern = if (query.length > 2 && query.startsWith("/") && query.endsWith("/")) {
@@ -96,7 +96,9 @@ private fun matchesRegex(value: String, query: String): Boolean {
         query
     }
 
-    return runCatching {
-        Regex(pattern, RegexOption.IGNORE_CASE).containsMatchIn(value)
-    }.getOrDefault(false)
+    val regex = compiledRegexCache.getOrPut(pattern) {
+        runCatching { Regex(pattern, RegexOption.IGNORE_CASE) }.getOrNull()
+    } ?: return false
+
+    return regex.containsMatchIn(value)
 }

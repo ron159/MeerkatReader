@@ -41,10 +41,6 @@ import com.capyreader.app.ui.components.rememberUpdatedSlingshot
 @Immutable
 private data class SwipeRefreshIndicatorSizes(
     val size: Dp,
-    val arcRadius: Dp,
-    val strokeWidth: Dp,
-    val arrowWidth: Dp,
-    val arrowHeight: Dp,
 )
 
 /**
@@ -52,10 +48,6 @@ private data class SwipeRefreshIndicatorSizes(
  */
 private val DefaultSizes = SwipeRefreshIndicatorSizes(
     size = 40.dp,
-    arcRadius = 7.5.dp,
-    strokeWidth = 2.5.dp,
-    arrowWidth = 10.dp,
-    arrowHeight = 5.dp,
 )
 
 /**
@@ -63,10 +55,6 @@ private val DefaultSizes = SwipeRefreshIndicatorSizes(
  */
 private val LargeSizes = SwipeRefreshIndicatorSizes(
     size = 56.dp,
-    arcRadius = 11.dp,
-    strokeWidth = 3.dp,
-    arrowWidth = 12.dp,
-    arrowHeight = 6.dp,
 )
 
 /**

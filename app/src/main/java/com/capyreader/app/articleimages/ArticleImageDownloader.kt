@@ -5,9 +5,14 @@ import com.jocmp.capy.logging.CapyLog
 import com.jocmp.capy.persistence.ArticleImageDownloadCandidate
 import com.jocmp.capy.persistence.ArticleImageRecords
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -29,11 +34,8 @@ class ArticleImageDownloader(
                 return@withContext
             }
 
-            candidates.forEach { candidate ->
-                currentCoroutineContext().ensureActive()
-                download(candidate)
-                remaining -= 1
-            }
+            downloadBatch(candidates)
+            remaining -= candidates.size
         }
     }
 
@@ -47,11 +49,20 @@ class ArticleImageDownloader(
                 return@withContext
             }
 
-            candidates.forEach { candidate ->
-                currentCoroutineContext().ensureActive()
-                download(candidate)
-            }
+            downloadBatch(candidates)
         }
+    }
+
+    private suspend fun downloadBatch(candidates: List<ArticleImageDownloadCandidate>) = coroutineScope {
+        val semaphore = Semaphore(MAX_CONCURRENT_DOWNLOADS)
+        candidates.map { candidate ->
+            async(Dispatchers.IO) {
+                semaphore.withPermit {
+                    currentCoroutineContext().ensureActive()
+                    download(candidate)
+                }
+            }
+        }.awaitAll()
     }
 
     private fun download(candidate: ArticleImageDownloadCandidate) {
@@ -131,6 +142,7 @@ class ArticleImageDownloader(
     companion object {
         private const val DEFAULT_LIMIT = Long.MAX_VALUE
         private const val DOWNLOAD_BATCH_SIZE = 500L
+        private const val MAX_CONCURRENT_DOWNLOADS = 4
         private const val IMAGE_ACCEPT_HEADER =
             "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"
     }

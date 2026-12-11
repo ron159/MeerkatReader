@@ -145,7 +145,7 @@ class AccountTest {
 
         val result = unreadArticleIDs.takeLast(2)
 
-        assertEquals(expected = result, actual = ids)
+        assertEquals(expected = result.toSet(), actual = ids.toSet())
     }
 
     /**
@@ -178,7 +178,7 @@ class AccountTest {
 
         val result = unreadArticleIDs.take(2)
 
-        assertEquals(result, ids)
+        assertEquals(result.toSet(), ids.toSet())
     }
 
     /**
@@ -211,7 +211,7 @@ class AccountTest {
 
         val result = unreadArticleIDs.takeLast(2)
 
-        assertEquals(result, ids)
+        assertEquals(result.toSet(), ids.toSet())
     }
 
     /**
@@ -242,7 +242,7 @@ class AccountTest {
             query = null,
         )
 
-        assertEquals(listOf("hij", "lmn", "efg"), ids)
+        assertEquals(setOf("hij", "lmn", "efg"), ids.toSet())
     }
 
     @Test

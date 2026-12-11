@@ -167,18 +167,6 @@ internal fun articleAiRuleConstraints(): Constraints {
         .build()
 }
 
-internal fun AppPreferences.AiOptions.canRunArticleAiRules(
-    rules: List<ArticleAutomationRule>,
-): Boolean {
-    return providerAvailability() == ArticleAiRuleRunAvailability.READY &&
-        rules.any {
-            it.enabled &&
-                it.aiEnabled &&
-                it.aiCriterion.isNotBlank() &&
-                it.actions.isNotEmpty()
-        }
-}
-
 fun articleAiRuleRunAvailability(
     aiOptions: AppPreferences.AiOptions,
     rules: List<ArticleAutomationRule>,

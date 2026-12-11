@@ -162,15 +162,19 @@ class ArticleAutomation(
         }
 
         return if (query.length > 2 && query.startsWith("/") && query.endsWith("/")) {
-            runCatching {
-                Regex(query.substring(1, query.lastIndex), RegexOption.IGNORE_CASE)
-                    .containsMatchIn(value)
-            }.getOrDefault(false)
+            val regexPattern = query.substring(1, query.lastIndex)
+            val regex = compiledKeywordRegexCache.getOrPut(regexPattern) {
+                runCatching { Regex(regexPattern, RegexOption.IGNORE_CASE) }.getOrNull()
+            }
+            regex?.containsMatchIn(value) == true
         } else {
             value.contains(query, ignoreCase = true)
         }
     }
 
+    companion object {
+        private val compiledKeywordRegexCache = java.util.concurrent.ConcurrentHashMap<String, Regex?>()
+    }
 }
 
 data class ArticleAutomationArticle(

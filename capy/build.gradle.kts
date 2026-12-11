@@ -1,7 +1,6 @@
 plugins {
     id("java-library")
     alias(libs.plugins.jetbrains.kotlin.jvm)
-    id("com.google.devtools.ksp") version libs.versions.ksp
     id("app.cash.sqldelight") version libs.versions.sqldelight
     kotlin("plugin.serialization") version libs.versions.kotlin
 }

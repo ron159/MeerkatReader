@@ -58,58 +58,79 @@ fun ArticleList(
     val localDensity = LocalDensity.current
     var listHeight by remember { mutableStateOf(0.dp) }
 
-    Box(Modifier.fillMaxSize()) {
-        key(listState) {
-            LazyScrollbar(state = listState) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .onGloballyPositioned { coordinates ->
-                            listHeight = with(localDensity) { coordinates.size.height.toDp() }
-                        }
-                ) {
-                    items(count = articles.itemCount, key = articles.itemKey { it.id }) { index ->
-                        val item = articles[index]
+    StyleProviders(articleOptions) {
+        Box(Modifier.fillMaxSize()) {
+            key(listState) {
+                LazyScrollbar(state = listState) {
+                    val listModifier = if (enableMarkReadOnScroll) {
+                        Modifier
+                            .fillMaxSize()
+                            .onGloballyPositioned { coordinates ->
+                                val nextHeight = with(localDensity) { coordinates.size.height.toDp() }
+                                if (nextHeight != listHeight) {
+                                    listHeight = nextHeight
+                                }
+                            }
+                    } else {
+                        Modifier.fillMaxSize()
+                    }
+                    LazyColumn(
+                        state = listState,
+                        modifier = listModifier
+                    ) {
+                        items(
+                            count = articles.itemCount,
+                            key = articles.itemKey { it.id },
+                            contentType = { index ->
+                                val item = articles.peek(index)
+                                when {
+                                    item == null -> "placeholder"
+                                    item.imageURL != null && articleOptions.imagePreview == com.capyreader.app.common.ImagePreview.LARGE -> "large_image"
+                                    item.imageURL != null && articleOptions.imagePreview.showInline() -> "inline_image"
+                                    else -> "text"
+                                }
+                            }
+                        ) { index ->
+                            val item = articles[index]
 
-                        Box(Modifier.animateItem()) {
-                            if (item == null) {
-                                PlaceholderArticleRow(
-                                    imagePreview = articleOptions.imagePreview,
-                                    imagePreviewOnLeft = articleOptions.imagePreviewOnLeft,
-                                )
-                            } else {
-                                ArticleRow(
-                                    article = item,
-                                    index = index,
-                                    selected = selectedArticleKey == item.id,
-                                    onSelect = {
-                                        onSelect(item)
-                                    },
-                                    onMarkAllRead = onMarkAllRead,
-                                    currentTime = currentTime,
-                                    options = articleOptions,
-                                    aiSummaryPreview = aiSummaryPreviews[item.id],
-                                    offlinePackageRecord = offlinePackageRecords[item.id],
-                                    wallabagExportRecord = wallabagExportRecords[item.id],
-                                )
+                            Box(Modifier.animateItem()) {
+                                if (item == null) {
+                                    PlaceholderArticleRow(
+                                        imagePreview = articleOptions.imagePreview,
+                                        imagePreviewOnLeft = articleOptions.imagePreviewOnLeft,
+                                    )
+                                } else {
+                                    ArticleRow(
+                                        article = item,
+                                        index = index,
+                                        selected = selectedArticleKey == item.id,
+                                        onSelect = {
+                                            onSelect(item)
+                                        },
+                                        onMarkAllRead = onMarkAllRead,
+                                        currentTime = currentTime,
+                                        options = articleOptions,
+                                        aiSummaryPreview = aiSummaryPreviews[item.id],
+                                        offlinePackageRecord = offlinePackageRecords[item.id],
+                                        wallabagExportRecord = wallabagExportRecords[item.id],
+                                    )
+                                }
                             }
                         }
-                    }
 
-                    if (enableMarkReadOnScroll && articles.itemCount > 0) {
-                        item {
-                            FeedOverScrollBox(height = listHeight)
-                        }
-                    } else {
-                        item {
-                            Spacer(Modifier.height(120.dp))
+                        if (enableMarkReadOnScroll && articles.itemCount > 0) {
+                            item(key = "overscroll_box", contentType = "spacer") {
+                                FeedOverScrollBox(height = listHeight)
+                            }
+                        } else {
+                            item(key = "bottom_spacer", contentType = "spacer") {
+                                Spacer(Modifier.height(120.dp))
+                            }
                         }
                     }
                 }
             }
         }
-
     }
 }
 
@@ -154,6 +175,8 @@ fun rememberArticleOptions(appPreferences: AppPreferences = koinInject()): Artic
     val fontScale by appPreferences.articleListOptions.fontScale.asState()
     val shortenTitles by appPreferences.articleListOptions.shortenTitles.asState()
     val accentColors by appPreferences.accentColors.asState()
+    val swipeStart by appPreferences.articleListOptions.swipeStart.asState()
+    val swipeEnd by appPreferences.articleListOptions.swipeEnd.asState()
 
     return ArticleRowOptions(
         showSummary = showSummary,
@@ -164,5 +187,7 @@ fun rememberArticleOptions(appPreferences: AppPreferences = koinInject()): Artic
         fontScale = fontScale,
         shortenTitles = shortenTitles,
         accentColors = accentColors,
+        swipeStart = swipeStart,
+        swipeEnd = swipeEnd,
     )
 }

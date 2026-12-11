@@ -118,6 +118,11 @@ import com.jocmp.capy.persistence.ArticleRuleMatchRecord
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
+import com.capyreader.app.articleimages.ArticleImageStore
+import com.capyreader.app.ui.components.ArticleWebViewPool
+import com.capyreader.app.ui.components.LocalArticleWebViewPool
+import kotlinx.coroutines.delay
+import okhttp3.OkHttpClient
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -171,7 +176,7 @@ fun ArticleScreen(
     val savedSearchActions = rememberSavedSearchActions(viewModel)
     val labelsActions = rememberLabelsActions(viewModel, allSavedSearches)
     val connectivity = rememberLocalConnectivity()
-    val showOnboarding by viewModel.showOnboarding.collectAsState(false)
+    val showOnboarding by viewModel.showOnboarding.collectAsStateWithLifecycle(false)
     val markAllReadButtonPosition by appPreferences
         .articleListOptions
         .markReadButtonPosition
@@ -206,15 +211,35 @@ fun ArticleScreen(
 
     val article = viewModel.article
 
-    val search = ArticleSearch(
-        query = searchQuery,
-        start = { viewModel.startSearch() },
-        clear = { viewModel.clearSearch() },
-        update = viewModel::updateSearch,
-        state = searchState,
-    )
+    val search = remember(searchQuery, searchState, viewModel) {
+        ArticleSearch(
+            query = searchQuery,
+            start = { viewModel.startSearch() },
+            clear = { viewModel.clearSearch() },
+            update = viewModel::updateSearch,
+            state = searchState,
+        )
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val httpClient: OkHttpClient = koinInject()
+    val articleImageStore: ArticleImageStore = koinInject()
+    val webViewPool = remember { ArticleWebViewPool() }
+
+    LaunchedEffect(webViewPool) {
+        delay(600)
+        webViewPool.warmUp(
+            context = context,
+            httpClient = httpClient,
+            articleImageStore = articleImageStore,
+        )
+    }
+
+    androidx.compose.runtime.DisposableEffect(webViewPool) {
+        onDispose {
+            webViewPool.destroy()
+        }
+    }
 
     val confirmMarkAllReadEnabled by appPreferences.articleListOptions.confirmMarkAllRead.asState()
     var isMarkAllReadDialogOpen by remember { mutableStateOf(false) }
@@ -234,6 +259,7 @@ fun ArticleScreen(
         LocalUnreadCount provides unreadCount,
         LocalSnackbarHost provides snackbarHostState,
         LocalTimeFormats provides rememberDisplayTimeFormats(),
+        LocalArticleWebViewPool provides webViewPool,
     ) {
         val openNextFeedOnReadAll = afterReadAll == AfterReadAllBehavior.OPEN_NEXT_FEED
 
@@ -254,7 +280,7 @@ fun ArticleScreen(
         val scrollBehavior = pinnedScrollBehavior()
         var media by rememberSaveable(saver = Media.Saver) { mutableStateOf(null) }
         val audioController: AudioPlayerController = koinInject()
-        val audioEnclosure by audioController.currentAudio.collectAsState()
+        val audioEnclosure by audioController.currentAudio.collectAsStateWithLifecycle()
         val focusManager = LocalFocusManager.current
         val openUpdatePasswordDialog = {
             viewModel.dismissUnauthorizedMessage()
@@ -272,8 +298,8 @@ fun ArticleScreen(
         fun visibleArticles(): List<Article> {
             return listState.layoutInfo.visibleItemsInfo
                 .mapNotNull { itemInfo ->
-                    if (itemInfo.index < articles.itemCount) {
-                        articles[itemInfo.index]
+                    if (itemInfo.index in 0 until articles.itemCount) {
+                        articles.peek(itemInfo.index)
                     } else {
                         null
                     }
@@ -594,25 +620,29 @@ fun ArticleScreen(
                         articles.itemCount > 0 &&
                         !viewModel.aiDigestState.isLoading
 
+                val dismissKeyboardOnScroll = remember(search.isActive, keyboardManager) {
+                    object : NestedScrollConnection {
+                        override fun onPostScroll(
+                            consumed: Offset,
+                            available: Offset,
+                            source: NestedScrollSource
+                        ): Offset {
+                            if (search.isActive) {
+                                keyboardManager?.hide()
+                            }
+
+                            return Offset.Zero
+                        }
+                    }
+                }
+
                 CompositionLocalProvider(
                     LocalMarkAllRead provides { markAllRead(MarkRead.All) },
                 ) {
                     Scaffold(
                         modifier = Modifier
                             .nestedScroll(scrollBehavior.nestedScrollConnection)
-                            .nestedScroll(object : NestedScrollConnection {
-                                override fun onPostScroll(
-                                    consumed: Offset,
-                                    available: Offset,
-                                    source: NestedScrollSource
-                                ): Offset {
-                                    if (search.isActive) {
-                                        keyboardManager?.hide()
-                                    }
-
-                                    return Offset.Zero
-                                }
-                            }),
+                            .nestedScroll(dismissKeyboardOnScroll),
                         topBar = {
                             ArticleListTopBar(
                                 onRequestJumpToTop = { scrollToTop() },
@@ -839,7 +869,7 @@ fun ArticleScreen(
                         CapyPlaceholder()
                     }
                 } else if (article != null) {
-                    val isAudioPlaying by audioController.isPlaying.collectAsState()
+                    val isAudioPlaying by audioController.isPlaying.collectAsStateWithLifecycle()
 
                     ArticleView(
                         article = article,
@@ -955,25 +985,27 @@ fun ArticleScreen(
         }
 
         val aiDigestState = viewModel.aiDigestState
-        val aiErrorMessages = ArticleAiErrorMessages(
-            requestFailed = stringResource(R.string.article_ai_error_request_failed),
-            disabled = stringResource(R.string.article_ai_error_disabled),
-            disabledForFeed = stringResource(R.string.article_ai_error_disabled_for_feed),
-            apiKeyRequired = stringResource(R.string.article_ai_error_api_key_required),
-            modelRequired = stringResource(R.string.article_ai_error_model_required),
-            contentEmpty = stringResource(R.string.article_ai_error_content_empty),
-            questionRequired = stringResource(R.string.article_ai_error_question_required),
-            noDigestArticles = stringResource(R.string.article_ai_error_no_digest_articles),
-            invalidConfiguration = stringResource(R.string.article_ai_error_invalid_configuration),
-            authentication = stringResource(R.string.article_ai_error_authentication),
-            rateLimit = stringResource(R.string.article_ai_error_rate_limit),
-            timeout = stringResource(R.string.article_ai_error_timeout),
-            connectivity = stringResource(R.string.article_ai_error_connectivity),
-            server = stringResource(R.string.article_ai_error_server),
-            providerRejected = stringResource(R.string.article_ai_error_provider_rejected),
-            invalidResponse = stringResource(R.string.article_ai_error_invalid_response),
-        )
         if (aiDigestState.isLoading || aiDigestState.result != null || aiDigestState.error != null) {
+            val aiErrorMessages = remember(context) {
+                ArticleAiErrorMessages(
+                    requestFailed = context.getString(R.string.article_ai_error_request_failed),
+                    disabled = context.getString(R.string.article_ai_error_disabled),
+                    disabledForFeed = context.getString(R.string.article_ai_error_disabled_for_feed),
+                    apiKeyRequired = context.getString(R.string.article_ai_error_api_key_required),
+                    modelRequired = context.getString(R.string.article_ai_error_model_required),
+                    contentEmpty = context.getString(R.string.article_ai_error_content_empty),
+                    questionRequired = context.getString(R.string.article_ai_error_question_required),
+                    noDigestArticles = context.getString(R.string.article_ai_error_no_digest_articles),
+                    invalidConfiguration = context.getString(R.string.article_ai_error_invalid_configuration),
+                    authentication = context.getString(R.string.article_ai_error_authentication),
+                    rateLimit = context.getString(R.string.article_ai_error_rate_limit),
+                    timeout = context.getString(R.string.article_ai_error_timeout),
+                    connectivity = context.getString(R.string.article_ai_error_connectivity),
+                    server = context.getString(R.string.article_ai_error_server),
+                    providerRejected = context.getString(R.string.article_ai_error_provider_rejected),
+                    invalidResponse = context.getString(R.string.article_ai_error_invalid_response),
+                )
+            }
             AlertDialog(
                 onDismissRequest = viewModel::clearArticleDigest,
                 title = {
@@ -1110,8 +1142,11 @@ private fun ArticleRuleMatchRecord.actionsLabel(): String {
     }.getOrDefault(actionsJSON)
 }
 
+private val RULE_MATCH_TIME_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+
 private fun ArticleRuleMatchRecord.matchedAtLabel(): String {
-    return DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+    return RULE_MATCH_TIME_FORMATTER
         .withZone(ZoneId.systemDefault())
         .format(Instant.ofEpochSecond(matchedAt))
 }

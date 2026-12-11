@@ -20,8 +20,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -119,11 +119,14 @@ fun ArticleView(
     val previousIndex = index - 1
     val nextIndex = index + 1
 
-    val hasPrevious = previousIndex > -1 && articles[index - 1] != null
-    val hasNext = nextIndex < articles.itemCount && articles[index + 1] != null
+    val previousArticle = if (previousIndex > -1) articles.peek(previousIndex) else null
+    val nextArticle = if (nextIndex < articles.itemCount) articles.peek(nextIndex) else null
 
-    val previousArticleId = if (hasPrevious) articles[previousIndex]?.id else null
-    val nextArticleId = if (hasNext) articles[nextIndex]?.id else null
+    val hasPrevious = previousArticle != null
+    val hasNext = nextArticle != null
+
+    val previousArticleId = previousArticle?.id
+    val nextArticleId = nextArticle?.id
 
     LaunchedEffect(previousArticleId, nextArticleId) {
         onPreloadAdjacentArticles(listOf(previousArticleId, nextArticleId))
@@ -176,35 +179,40 @@ fun ArticleView(
     var translationAiState by remember(article.id) { mutableStateOf<ArticleAiDisplayState?>(null) }
     var initialScrollPercent by remember(article.id) { mutableStateOf(0.0) }
     var lastSavedScrollPercent by remember(article.id) { mutableStateOf(0.0) }
-    val aiLabels = ArticleAiLabels(
-        translation = stringResource(R.string.article_ai_label_translation),
-        summary = stringResource(R.string.article_ai_label_summary),
-        previewSummary = stringResource(R.string.article_ai_label_preview_summary),
-        keyPoints = stringResource(R.string.article_ai_label_key_points),
-        answer = stringResource(R.string.article_ai_label_answer),
-        digest = stringResource(R.string.article_ai_label_digest),
-        workingOnIt = stringResource(R.string.article_ai_working_on_it),
-        copyText = stringResource(R.string.actions_copy_text),
-    )
-    val aiErrorMessages = ArticleAiErrorMessages(
-        requestFailed = stringResource(R.string.article_ai_error_request_failed),
-        disabled = stringResource(R.string.article_ai_error_disabled),
-        disabledForFeed = stringResource(R.string.article_ai_error_disabled_for_feed),
-        apiKeyRequired = stringResource(R.string.article_ai_error_api_key_required),
-        modelRequired = stringResource(R.string.article_ai_error_model_required),
-        contentEmpty = stringResource(R.string.article_ai_error_content_empty),
-        questionRequired = stringResource(R.string.article_ai_error_question_required),
-        noDigestArticles = stringResource(R.string.article_ai_error_no_digest_articles),
-        invalidConfiguration = stringResource(R.string.article_ai_error_invalid_configuration),
-        authentication = stringResource(R.string.article_ai_error_authentication),
-        rateLimit = stringResource(R.string.article_ai_error_rate_limit),
-        timeout = stringResource(R.string.article_ai_error_timeout),
-        connectivity = stringResource(R.string.article_ai_error_connectivity),
-        server = stringResource(R.string.article_ai_error_server),
-        providerRejected = stringResource(R.string.article_ai_error_provider_rejected),
-        invalidResponse = stringResource(R.string.article_ai_error_invalid_response),
-    )
-    val ttsState by articleTtsController.state.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val aiLabels = remember(context) {
+        ArticleAiLabels(
+            translation = context.getString(R.string.article_ai_label_translation),
+            summary = context.getString(R.string.article_ai_label_summary),
+            previewSummary = context.getString(R.string.article_ai_label_preview_summary),
+            keyPoints = context.getString(R.string.article_ai_label_key_points),
+            answer = context.getString(R.string.article_ai_label_answer),
+            digest = context.getString(R.string.article_ai_label_digest),
+            workingOnIt = context.getString(R.string.article_ai_working_on_it),
+            copyText = context.getString(R.string.actions_copy_text),
+        )
+    }
+    val aiErrorMessages = remember(context) {
+        ArticleAiErrorMessages(
+            requestFailed = context.getString(R.string.article_ai_error_request_failed),
+            disabled = context.getString(R.string.article_ai_error_disabled),
+            disabledForFeed = context.getString(R.string.article_ai_error_disabled_for_feed),
+            apiKeyRequired = context.getString(R.string.article_ai_error_api_key_required),
+            modelRequired = context.getString(R.string.article_ai_error_model_required),
+            contentEmpty = context.getString(R.string.article_ai_error_content_empty),
+            questionRequired = context.getString(R.string.article_ai_error_question_required),
+            noDigestArticles = context.getString(R.string.article_ai_error_no_digest_articles),
+            invalidConfiguration = context.getString(R.string.article_ai_error_invalid_configuration),
+            authentication = context.getString(R.string.article_ai_error_authentication),
+            rateLimit = context.getString(R.string.article_ai_error_rate_limit),
+            timeout = context.getString(R.string.article_ai_error_timeout),
+            connectivity = context.getString(R.string.article_ai_error_connectivity),
+            server = context.getString(R.string.article_ai_error_server),
+            providerRejected = context.getString(R.string.article_ai_error_provider_rejected),
+            invalidResponse = context.getString(R.string.article_ai_error_invalid_response),
+        )
+    }
+    val ttsState by articleTtsController.state.collectAsStateWithLifecycle()
 
     DisposableEffect(articleTtsController) {
         onDispose(articleTtsController::close)
@@ -264,28 +272,22 @@ fun ArticleView(
             labels = aiLabels,
         )
     }
-    val ttsContents = remember(article, topAiState, translationAiState) {
-        buildMap {
-            put(ArticleTtsSource.ORIGINAL, ArticleTtsContent.original(article))
-            topAiState
-                ?.takeIf { it.action == ArticleAiAction.SUMMARIZE }
-                ?.result
-                ?.takeIf(String::isNotBlank)
-                ?.let {
-                    put(
-                        ArticleTtsSource.AI_SUMMARY,
-                        ArticleTtsContent.generated(article, ArticleTtsSource.AI_SUMMARY, it),
-                    )
-                }
-            translationAiState
-                ?.result
-                ?.takeIf(String::isNotBlank)
-                ?.let {
-                    put(
-                        ArticleTtsSource.TRANSLATION,
-                        ArticleTtsContent.generated(article, ArticleTtsSource.TRANSLATION, it),
-                    )
-                }
+    val summaryText = topAiState
+        ?.takeIf { it.action == ArticleAiAction.SUMMARIZE }
+        ?.result
+        ?.takeIf(String::isNotBlank)
+    val translationText = translationAiState
+        ?.result
+        ?.takeIf(String::isNotBlank)
+    val availableTtsSources = remember(summaryText != null, translationText != null) {
+        buildList {
+            add(ArticleTtsSource.ORIGINAL)
+            if (summaryText != null) {
+                add(ArticleTtsSource.AI_SUMMARY)
+            }
+            if (translationText != null) {
+                add(ArticleTtsSource.TRANSLATION)
+            }
         }
     }
     var selectedTtsSourceName by rememberSaveable(article.id) {
@@ -301,13 +303,26 @@ fun ArticleView(
     }
 
     fun playTts(source: ArticleTtsSource = selectedTtsSource) {
-        val content = ttsContents[source] ?: ttsContents.getValue(ArticleTtsSource.ORIGINAL)
-        selectedTtsSourceName = content.source.name
-        articleTtsController.play(content, ttsConfiguration)
+        val targetSource = if (source in availableTtsSources) source else ArticleTtsSource.ORIGINAL
+        selectedTtsSourceName = targetSource.name
+        coroutineScope.launch {
+            val content = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                when (targetSource) {
+                    ArticleTtsSource.ORIGINAL -> ArticleTtsContent.original(article)
+                    ArticleTtsSource.AI_SUMMARY -> summaryText?.let {
+                        ArticleTtsContent.generated(article, ArticleTtsSource.AI_SUMMARY, it)
+                    } ?: ArticleTtsContent.original(article)
+                    ArticleTtsSource.TRANSLATION -> translationText?.let {
+                        ArticleTtsContent.generated(article, ArticleTtsSource.TRANSLATION, it)
+                    } ?: ArticleTtsContent.original(article)
+                }
+            }
+            articleTtsController.play(content, ttsConfiguration)
+        }
     }
 
-    LaunchedEffect(ttsContents.keys, selectedTtsSource) {
-        if (selectedTtsSource !in ttsContents) {
+    LaunchedEffect(availableTtsSources, selectedTtsSource) {
+        if (selectedTtsSource !in availableTtsSources) {
             selectedTtsSourceName = ArticleTtsSource.ORIGINAL.name
         }
     }
@@ -442,7 +457,7 @@ fun ArticleView(
                 onSkipPrevious = articleTtsController::skipPrevious,
                 onSkipNext = articleTtsController::skipNext,
                 onDismiss = articleTtsController::dismiss,
-                availableSources = ttsContents.keys.toList(),
+                availableSources = availableTtsSources,
                 onSelectSource = ::playTts,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
@@ -530,26 +545,24 @@ private fun ArticleReaderPool(
     onSwipeUpFromBottom: () -> Unit = {},
 ) {
     Box(Modifier.fillMaxSize()) {
-        key(article.id) {
-            ArticleReader(
-                article = article,
-                pinToolbars = pinToolbars,
-                outlineController = outlineController,
-                modifier = Modifier.fillMaxSize(),
-                onSelectMedia = onSelectMedia,
-                onSelectAudio = onSelectAudio,
-                onPauseAudio = onPauseAudio,
-                currentAudioUrl = currentAudioUrl,
-                isAudioPlaying = isAudioPlaying,
-                onScrollChanged = onScrollChanged,
-                onScrollProgressChanged = onScrollProgressChanged,
-                initialScrollPercent = initialScrollPercent,
-                enableTopSwipe = enableTopSwipe,
-                enableBottomSwipe = enableBottomSwipe,
-                onSwipeDownFromTop = onSwipeDownFromTop,
-                onSwipeUpFromBottom = onSwipeUpFromBottom,
-            )
-        }
+        ArticleReader(
+            article = article,
+            pinToolbars = pinToolbars,
+            outlineController = outlineController,
+            modifier = Modifier.fillMaxSize(),
+            onSelectMedia = onSelectMedia,
+            onSelectAudio = onSelectAudio,
+            onPauseAudio = onPauseAudio,
+            currentAudioUrl = currentAudioUrl,
+            isAudioPlaying = isAudioPlaying,
+            onScrollChanged = onScrollChanged,
+            onScrollProgressChanged = onScrollProgressChanged,
+            initialScrollPercent = initialScrollPercent,
+            enableTopSwipe = enableTopSwipe,
+            enableBottomSwipe = enableBottomSwipe,
+            onSwipeDownFromTop = onSwipeDownFromTop,
+            onSwipeUpFromBottom = onSwipeUpFromBottom,
+        )
     }
 }
 

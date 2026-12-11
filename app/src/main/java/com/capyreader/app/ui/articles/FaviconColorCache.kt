@@ -10,20 +10,46 @@ import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.size.Size
 import coil3.toBitmap
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 
 object FaviconColorCache {
     private data class ColorPair(val light: Color, val dark: Color)
 
     private val cache = LruCache<String, ColorPair>(MAX_ENTRIES)
+    private val inFlight = ConcurrentHashMap<String, CompletableDeferred<ColorPair?>>()
+
+    fun getCached(url: String, isDark: Boolean): Color? {
+        val pair = cache[url] ?: return null
+        return if (isDark) pair.dark else pair.light
+    }
 
     suspend fun getColor(url: String, context: Context, isDark: Boolean): Color? {
-        val pair = cache[url]
-            ?: extractColors(url, context)?.also { cache.put(url, it) }
-            ?: return null
+        cache[url]?.let { return if (isDark) it.dark else it.light }
 
-        return if (isDark) pair.dark else pair.light
+        val existing = inFlight[url]
+        if (existing != null) {
+            val pair = existing.await() ?: return null
+            return if (isDark) pair.dark else pair.light
+        }
+
+        val deferred = CompletableDeferred<ColorPair?>()
+        val raced = inFlight.putIfAbsent(url, deferred)
+        if (raced != null) {
+            val pair = raced.await() ?: return null
+            return if (isDark) pair.dark else pair.light
+        }
+
+        val pair = try {
+            extractColors(url, context)?.also { cache.put(url, it) }
+        } finally {
+            inFlight.remove(url, deferred)
+        }
+        deferred.complete(pair)
+
+        return pair?.let { if (isDark) it.dark else it.light }
     }
 
     private suspend fun extractColors(url: String, context: Context): ColorPair? {

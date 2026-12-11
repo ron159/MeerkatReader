@@ -20,7 +20,7 @@ class ArticleImageExtractor {
         siteUrl: String?,
         maxImages: Int = DEFAULT_MAX_IMAGES,
     ): List<ArticleImageRef> {
-        if (html.isNullOrBlank() || maxImages <= 0) {
+        if (html.isNullOrBlank() || maxImages <= 0 || !html.contains("<img", ignoreCase = true)) {
             return emptyList()
         }
 

@@ -100,6 +100,8 @@ data class ArticleRowOptions(
     val shortenTitles: Boolean = true,
     val accentColors: Boolean = false,
     val dim: Boolean = true,
+    val swipeStart: com.capyreader.app.preferences.RowSwipeOption = com.capyreader.app.preferences.RowSwipeOption.default,
+    val swipeEnd: com.capyreader.app.preferences.RowSwipeOption = com.capyreader.app.preferences.RowSwipeOption.default,
 )
 
 @Composable
@@ -133,141 +135,147 @@ fun ArticleRow(
     )
     val haptics = LocalHapticFeedback.current
     val (isArticleMenuOpen, setArticleMenuOpen) = remember { mutableStateOf(false) }
-    val labelsActions = LocalLabelsActions.current
-    val snackbarHost = LocalSnackbarHost.current
-    val scope = rememberCoroutineScope()
-    val savedForLaterMessage = stringResource(R.string.saved_for_later_success)
-    val ruleCreatedMessage = stringResource(R.string.article_actions_rule_created)
-    val offlineQueuedMessage = stringResource(R.string.article_actions_offline_queued)
-    val offlineRemovedMessage = stringResource(R.string.article_actions_offline_removed)
-    val wallabagQueuedMessage = stringResource(R.string.article_actions_wallabag_queued)
+    val timeFormats = LocalTimeFormats.current
+    val relativeTimeText = remember(article.publishedAt, currentTime, timeFormats) {
+        relativeTime(
+            time = article.publishedAt,
+            currentTime = currentTime,
+            formats = timeFormats,
+        )
+    }
     val openArticleMenu = {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         setArticleMenuOpen(true)
     }
 
-    StyleProviders(options) {
-        ArticleBox(
-            onClick = { onSelect(article.id) },
-            onLongClick = openArticleMenu,
-            article = article,
-        ) {
-            ArticleListItem(
-                headlineContent = {
-                    if (article.title.isNotBlank()) {
-                        Text(
-                            article.title,
-                            maxLines = if (options.shortenTitles) 3 else Int.MAX_VALUE,
-                            overflow = TextOverflow.Ellipsis,
-                            fontWeight = if (deEmphasizeFontWeight) FontWeight.Light else FontWeight.Bold,
-                        )
-                    }
-                },
-                overlineContent = {
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 2.dp)
-                    ) {
-
-                        if (inlineImageOnLeft && options.showIcon) {
-                            FaviconBadge(article.faviconURL)
-                            Spacer(Modifier.width(8.dp))
-                        }
-
-                        if (options.showFeedName) {
-                            Text(
-                                text = article.displayFeedName(LocalContext.current),
-                                color = feedNameColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                fontWeight = if (deEmphasizeFontWeight) FontWeight.Light else null,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Spacer(Modifier.width(16.dp))
-                        } else if (inlineImageOnLeft && options.showIcon) {
-                            Spacer(Modifier.weight(1f))
-                        }
-                        ArticleRowStatusMetadata(
-                            starred = article.starred,
-                            hasAudio = article.enclosureType == EnclosureType.AUDIO,
-                            offlineState = offlinePackageRecord?.state,
-                            relativeTimeText = relativeTime(
-                                time = article.publishedAt,
-                                currentTime = currentTime,
-                                formats = LocalTimeFormats.current,
-                            ),
-                            tint = feedNameColor,
-                            fontScale = options.fontScale,
-                        )
-                    }
-                },
-                supportingContent = {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(vertical = 4.dp)
-                    ) {
-                        if (aiSummaryPreview != null) {
-                            ArticleAiSummaryPreview(
-                                state = aiSummaryPreview,
-                                deEmphasizeFontWeight = deEmphasizeFontWeight,
-                            )
-                        } else if (article.summary.isNotBlank() && options.showSummary) {
-                            Text(
-                                text = article.summary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                fontWeight = if (deEmphasizeFontWeight) FontWeight.Light else null,
-                            )
-                        }
-                        if (imageURL != null && options.imagePreview == ImagePreview.LARGE) {
-                            ArticleImage(imageURL = imageURL, imagePreview = options.imagePreview)
-                        }
-                    }
-                },
-                leadingContent = when {
-                    inlineImageOnLeft -> {
-                        {
-                            ArticleImage(
-                                imageURL = imageURL,
-                                imagePreview = options.imagePreview,
-                            )
-                        }
-                    }
-                    options.showIcon -> {
-                        { FaviconBadge(article.faviconURL) }
-                    }
-                    else -> null
-                },
-                leadingContentSize = if (inlineImageOnLeft) {
-                    options.imagePreview.inlineImageSize()
-                } else {
-                    16.dp
-                },
-
-                trailingContent = if (
-                    imageURL != null &&
-                    options.imagePreview.showInline() &&
-                    !inlineImageOnLeft
+    ArticleBox(
+        onClick = { onSelect(article.id) },
+        onLongClick = openArticleMenu,
+        article = article,
+        swipeStart = options.swipeStart,
+        swipeEnd = options.swipeEnd,
+    ) {
+        ArticleListItem(
+            headlineContent = {
+                if (article.title.isNotBlank()) {
+                    Text(
+                        article.title,
+                        maxLines = if (options.shortenTitles) 3 else Int.MAX_VALUE,
+                        overflow = TextOverflow.Ellipsis,
+                        fontWeight = if (deEmphasizeFontWeight) FontWeight.Light else FontWeight.Bold,
+                    )
+                }
+            },
+            overlineContent = {
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 2.dp)
                 ) {
+
+                    if (inlineImageOnLeft && options.showIcon) {
+                        FaviconBadge(article.faviconURL)
+                        Spacer(Modifier.width(8.dp))
+                    }
+
+                    if (options.showFeedName) {
+                        Text(
+                            text = article.displayFeedName(LocalContext.current),
+                            color = feedNameColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontWeight = if (deEmphasizeFontWeight) FontWeight.Light else null,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(16.dp))
+                    } else if (inlineImageOnLeft && options.showIcon) {
+                        Spacer(Modifier.weight(1f))
+                    }
+                    ArticleRowStatusMetadata(
+                        starred = article.starred,
+                        hasAudio = article.enclosureType == EnclosureType.AUDIO,
+                        offlineState = offlinePackageRecord?.state,
+                        relativeTimeText = relativeTimeText,
+                        tint = feedNameColor,
+                        fontScale = options.fontScale,
+                    )
+                }
+            },
+            supportingContent = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(vertical = 4.dp)
+                ) {
+                    if (aiSummaryPreview != null) {
+                        ArticleAiSummaryPreview(
+                            state = aiSummaryPreview,
+                            deEmphasizeFontWeight = deEmphasizeFontWeight,
+                        )
+                    } else if (article.summary.isNotBlank() && options.showSummary) {
+                        Text(
+                            text = article.summary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            fontWeight = if (deEmphasizeFontWeight) FontWeight.Light else null,
+                        )
+                    }
+                    if (imageURL != null && options.imagePreview == ImagePreview.LARGE) {
+                        ArticleImage(imageURL = imageURL, imagePreview = options.imagePreview)
+                    }
+                }
+            },
+            leadingContent = when {
+                inlineImageOnLeft -> {
                     {
                         ArticleImage(
                             imageURL = imageURL,
-                            imagePreview = options.imagePreview
+                            imagePreview = options.imagePreview,
                         )
                     }
-                } else {
-                    null
-                },
-                colors = colors
-            )
+                }
+                options.showIcon -> {
+                    { FaviconBadge(article.faviconURL) }
+                }
+                else -> null
+            },
+            leadingContentSize = if (inlineImageOnLeft) {
+                options.imagePreview.inlineImageSize()
+            } else {
+                16.dp
+            },
 
+            trailingContent = if (
+                imageURL != null &&
+                options.imagePreview.showInline() &&
+                !inlineImageOnLeft
+            ) {
+                {
+                    ArticleImage(
+                        imageURL = imageURL,
+                        imagePreview = options.imagePreview
+                    )
+                }
+            } else {
+                null
+            },
+            colors = colors
+        )
+
+        if (isArticleMenuOpen) {
+            val labelsActions = LocalLabelsActions.current
+            val snackbarHost = LocalSnackbarHost.current
+            val scope = rememberCoroutineScope()
             val articleActions = LocalArticleActions.current
+            val savedForLaterMessage = stringResource(R.string.saved_for_later_success)
+            val ruleCreatedMessage = stringResource(R.string.article_actions_rule_created)
+            val offlineQueuedMessage = stringResource(R.string.article_actions_offline_queued)
+            val offlineRemovedMessage = stringResource(R.string.article_actions_offline_removed)
+            val wallabagQueuedMessage = stringResource(R.string.article_actions_wallabag_queued)
 
             ArticleActionMenu(
-                expanded = isArticleMenuOpen,
+                expanded = true,
                 article = article,
                 index = index,
                 showLabels = labelsActions.showLabels,
@@ -459,7 +467,7 @@ internal fun ArticleAiSummaryPreview(
         state.isLoading -> stringResource(R.string.article_ai_preview_loading)
         isError -> stringResource(R.string.article_ai_preview_error)
         else -> state.result.orEmpty()
-            .replace(Regex("\\s+"), " ")
+            .replace(WHITESPACE_REGEX, " ")
             .trim()
     }
 
@@ -522,24 +530,32 @@ private fun ArticleImage(
     imageURL: String,
     imagePreview: ImagePreview
 ) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
     val sizeModifier = when (imagePreview) {
-        ImagePreview.SMALL -> {
-            Modifier.size(SMALL_IMAGE_SIZE)
-        }
+        ImagePreview.SMALL -> Modifier.size(SMALL_IMAGE_SIZE)
+        ImagePreview.MEDIUM -> Modifier.size(MEDIUM_IMAGE_SIZE)
+        else -> Modifier
+            .fillMaxWidth()
+            .aspectRatio(3 / 2f)
+    }
 
-        ImagePreview.MEDIUM -> {
-            Modifier.size(MEDIUM_IMAGE_SIZE)
+    val model: Any = when (imagePreview) {
+        ImagePreview.SMALL, ImagePreview.MEDIUM -> {
+            val sizePx = with(density) { imagePreview.inlineImageSize().roundToPx() }
+            remember(context, imageURL, sizePx) {
+                coil3.request.ImageRequest.Builder(context)
+                    .data(imageURL)
+                    .size(sizePx, sizePx)
+                    .precision(coil3.size.Precision.INEXACT)
+                    .build()
+            }
         }
-
-        else -> {
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(3 / 2f)
-        }
+        else -> imageURL
     }
 
     AsyncImage(
-        model = imageURL,
+        model = model,
         contentDescription = null,
         contentScale = ContentScale.Crop,
         modifier = sizeModifier
@@ -673,9 +689,15 @@ private fun ArticleBox(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     article: Article,
+    swipeStart: com.capyreader.app.preferences.RowSwipeOption,
+    swipeEnd: com.capyreader.app.preferences.RowSwipeOption,
     content: @Composable () -> Unit
 ) {
-    ArticleRowSwipeBox(article) {
+    ArticleRowSwipeBox(
+        article = article,
+        swipeStart = swipeStart,
+        swipeEnd = swipeEnd,
+    ) {
         Box(
             Modifier
                 .combinedClickable(
@@ -689,6 +711,7 @@ private fun ArticleBox(
     }
 }
 
+private val WHITESPACE_REGEX = Regex("\\s+")
 private val SMALL_IMAGE_SIZE = 56.dp
 private val MEDIUM_IMAGE_SIZE = 84.dp
 internal const val ARTICLE_ROW_IMAGE_TAG = "article-row-image"

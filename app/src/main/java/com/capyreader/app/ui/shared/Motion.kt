@@ -14,12 +14,6 @@ package com.capyreader.app.ui.shared
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-
 object Motion {
     public const val DefaultMotionDuration: Int = 300
-    public const val DefaultFadeInDuration: Int = 150
-    public const val DefaultFadeOutDuration: Int = 75
-    public val DefaultSlideDistance: Dp = 30.dp
 }

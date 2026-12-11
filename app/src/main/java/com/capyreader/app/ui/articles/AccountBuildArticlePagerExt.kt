@@ -17,9 +17,10 @@ fun Account.buildArticlePager(
 ): Pager<Int, Article> {
     return Pager(
         config = PagingConfig(
-            pageSize = 100,
-            prefetchDistance = 10,
-            initialLoadSize = 100,
+            pageSize = 50,
+            prefetchDistance = 20,
+            initialLoadSize = 60,
+            maxSize = 400,
         ),
         pagingSourceFactory = {
             ArticlePagerFactory(database).findArticles(

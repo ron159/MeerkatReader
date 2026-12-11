@@ -22,6 +22,9 @@ private val OPEN_TAG_REGEX = Regex("<([a-zA-Z][a-zA-Z0-9]*)(?:\\s[^>]*)?(?<!/)>"
  */
 fun String.stripTitleMarkup(): String {
     val title = unwrapCDATA()
+    if ('<' !in title && '&' !in title && '\n' !in title && '\r' !in title && '\t' !in title && "  " !in title) {
+        return title.trim()
+    }
     val hasUnclosedTag = OPEN_TAG_REGEX.findAll(title).any { match ->
         val tagName = match.groupValues[1].lowercase()
 

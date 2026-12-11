@@ -2,6 +2,7 @@ package com.jocmp.capy.persistence
 
 import com.jocmp.capy.articles.ArticleImageExtractor
 import com.jocmp.capy.articles.CachedArticleImage
+import com.jocmp.capy.articles.ArticleImageRef
 import com.jocmp.capy.common.TimeHelpers.nowUTC
 import com.jocmp.capy.common.optionalURL
 import com.jocmp.capy.common.transactionWithErrorHandling
@@ -13,6 +14,18 @@ class ArticleImageRecords(
     private val database: Database,
     private val extractor: ArticleImageExtractor = ArticleImageExtractor(),
 ) {
+    fun extractRefs(
+        contentHTML: String?,
+        articleURL: String?,
+        siteURL: String?,
+    ): List<ArticleImageRef> {
+        return extractor.extract(
+            html = contentHTML,
+            articleUrl = optionalURL(articleURL),
+            siteUrl = siteURL,
+        )
+    }
+
     fun replaceArticleRefs(
         articleID: String,
         contentHTML: String?,
@@ -23,11 +36,22 @@ class ArticleImageRecords(
             return
         }
 
-        val refs = extractor.extract(
-            html = contentHTML,
-            articleUrl = optionalURL(articleURL),
-            siteUrl = siteURL,
+        val refs = extractRefs(
+            contentHTML = contentHTML,
+            articleURL = articleURL,
+            siteURL = siteURL,
         )
+        replaceArticleRefs(articleID = articleID, refs = refs)
+    }
+
+    fun replaceArticleRefs(
+        articleID: String,
+        refs: List<ArticleImageRef>,
+    ) {
+        if (articleID.isBlank()) {
+            return
+        }
+
         val now = nowUTC().toEpochSecond()
 
         database.transactionWithErrorHandling {
@@ -233,12 +257,31 @@ class ArticleImageRecords(
         )
     }
 
+    fun touchAll(assetIDs: List<String>) {
+        if (assetIDs.isEmpty()) {
+            return
+        }
+        val now = nowUTC().toEpochSecond()
+        database.transactionWithErrorHandling {
+            assetIDs.forEach { id ->
+                database.articleImagesQueries.touchAsset(
+                    id = id,
+                    lastAccessedAt = now,
+                )
+            }
+        }
+    }
+
     fun deleteRefs(articleIDs: List<String>) {
         if (articleIDs.isEmpty()) {
             return
         }
 
-        database.articleImagesQueries.deleteRefsByArticleIDs(articleIDs)
+        database.transactionWithErrorHandling {
+            articleIDs.chunked(SQLITE_MAX_BIND_PARAMS).forEach { chunk ->
+                database.articleImagesQueries.deleteRefsByArticleIDs(chunk)
+            }
+        }
     }
 
     fun deleteRefsWithoutArticle() {
@@ -262,7 +305,11 @@ class ArticleImageRecords(
             return
         }
 
-        database.articleImagesQueries.deleteAssetsByID(assetIDs)
+        database.transactionWithErrorHandling {
+            assetIDs.chunked(SQLITE_MAX_BIND_PARAMS).forEach { chunk ->
+                database.articleImagesQueries.deleteAssetsByID(chunk)
+            }
+        }
     }
 
     enum class Status(val value: String) {
@@ -293,13 +340,21 @@ class ArticleImageRecords(
         private const val DOWNLOADING_STALE_SECONDS = 2L * 60L * 60L
         private const val MAX_FAILURE_COUNT = 3
         private const val MAX_ERROR_LENGTH = 512
+        private const val SQLITE_MAX_BIND_PARAMS = 500
+        private val HEX_CHARS = "0123456789abcdef".toCharArray()
 
         fun assetID(sourceURL: String): String {
             val bytes = MessageDigest
                 .getInstance("SHA-256")
                 .digest(sourceURL.toByteArray(Charsets.UTF_8))
 
-            return bytes.joinToString(separator = "") { "%02x".format(it.toInt() and 0xff) }
+            val chars = CharArray(bytes.size * 2)
+            for (i in bytes.indices) {
+                val value = bytes[i].toInt() and 0xff
+                chars[i * 2] = HEX_CHARS[value ushr 4]
+                chars[i * 2 + 1] = HEX_CHARS[value and 0x0f]
+            }
+            return String(chars)
         }
     }
 }

@@ -7,14 +7,12 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.capyreader.app.R
-import com.capyreader.app.common.asState
-import com.capyreader.app.preferences.AppPreferences
 import com.capyreader.app.preferences.RowSwipeOption
 import com.capyreader.app.ui.LinkOpener
 import com.capyreader.app.ui.LocalLinkOpener
@@ -25,7 +23,6 @@ import com.capyreader.app.ui.components.readAction
 import com.capyreader.app.ui.components.starAction
 import com.jocmp.capy.Article
 import me.saket.swipe.SwipeAction
-import org.koin.compose.koinInject
 
 internal data class ArticleRowSwipeState(
     val start: List<SwipeAction>,
@@ -37,19 +34,25 @@ internal data class ArticleRowSwipeState(
 @Composable
 internal fun rememberArticleRowSwipeState(
     article: Article,
-    appPreferences: AppPreferences = koinInject(),
+    swipeStart: RowSwipeOption,
+    swipeEnd: RowSwipeOption,
 ): ArticleRowSwipeState {
-    val swipeStart by appPreferences.articleListOptions.swipeStart.asState()
-    val swipeEnd by appPreferences.articleListOptions.swipeEnd.asState()
+    if (swipeStart == RowSwipeOption.DISABLED && swipeEnd == RowSwipeOption.DISABLED) {
+        return EmptySwipeState
+    }
 
     val start = swipeActions(article, swipeStart)
     val end = swipeActions(article, swipeEnd)
 
-    return ArticleRowSwipeState(
-        start = start,
-        end = end,
-    )
+    return remember(start, end) {
+        ArticleRowSwipeState(
+            start = start,
+            end = end,
+        )
+    }
 }
+
+private val EmptySwipeState = ArticleRowSwipeState(emptyList(), emptyList())
 
 @Composable
 private fun swipeActions(article: Article, option: RowSwipeOption): List<SwipeAction> {
@@ -59,27 +62,30 @@ private fun swipeActions(article: Article, option: RowSwipeOption): List<SwipeAc
 
     val actions = LocalArticleActions.current
     val linkOpener = LocalLinkOpener.current
+    val backgroundColor = MaterialTheme.colorScheme.surfaceContainerHighest
 
-    val action = when (option) {
-        RowSwipeOption.TOGGLE_STARRED -> starAction(article, actions)
-        RowSwipeOption.OPEN_EXTERNALLY -> linkOpener.openLink(article, actions)
-        else -> readAction(article, actions)
-    }
+    return remember(article.id, article.read, article.starred, option, actions, linkOpener, backgroundColor) {
+        val action = when (option) {
+            RowSwipeOption.TOGGLE_STARRED -> starAction(article, actions)
+            RowSwipeOption.OPEN_EXTERNALLY -> linkOpener.openLink(article, actions)
+            else -> readAction(article, actions)
+        }
 
-    return listOf(
-        SwipeAction(
-            onSwipe = action.commit,
-            background = MaterialTheme.colorScheme.surfaceContainerHighest,
-            icon = {
-                Box(Modifier.padding(16.dp)) {
-                    Icon(
-                        action.icon,
-                        contentDescription = stringResource(action.translationKey)
-                    )
-                }
-            },
+        listOf(
+            SwipeAction(
+                onSwipe = action.commit,
+                background = backgroundColor,
+                icon = {
+                    Box(Modifier.padding(16.dp)) {
+                        Icon(
+                            action.icon,
+                            contentDescription = stringResource(action.translationKey)
+                        )
+                    }
+                },
+            )
         )
-    )
+    }
 }
 
 private fun LinkOpener.openLink(article: Article, actions: ArticleActions) =

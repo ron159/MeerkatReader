@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
+import androidx.paging.cachedIn
 import com.capyreader.app.R
 import com.capyreader.app.ai.ArticleAiAction
 import com.capyreader.app.ai.ArticleAiRepository
@@ -66,16 +67,22 @@ import com.jocmp.capy.preferences.getAndSet
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
 import java.time.OffsetDateTime
 import java.util.concurrent.atomic.AtomicLong
@@ -134,6 +141,8 @@ class ArticleScreenViewModel(
     private var aiSummaryPreviewJob: Job? = null
 
     private var wallabagExportStateJob: Job? = null
+
+    private var preloadJob: Job? = null
 
     val preloadedArticles = mutableStateMapOf<String, Article>()
 
@@ -202,18 +211,33 @@ class ArticleScreenViewModel(
     val afterReadAll =
         appPreferences.articleListOptions.afterReadAllBehavior.stateIn(viewModelScope)
 
-    private val _counts = filter.flatMapLatest { latestFilter ->
-        account.countAll(latestFilter.status)
-    }
+    private val filterStatus = filter
+        .map { it.status }
+        .distinctUntilChanged()
 
-    private val _savedSearchCounts = filter.flatMapLatest { latestFilter ->
-        account.countAllBySavedSearch(latestFilter.status)
-    }
+    private val _counts = filterStatus
+        .flatMapLatest { status ->
+            account.countAll(status)
+        }
+        .distinctUntilChanged()
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+
+    private val _savedSearchCounts = filterStatus
+        .flatMapLatest { status ->
+            account.countAllBySavedSearch(status)
+        }
+        .distinctUntilChanged()
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+
+    @OptIn(FlowPreview::class)
+    private val debouncedSearchQuery = _searchQuery
+        .debounce { query -> if (query.isBlank()) 0L else 200L }
+        .distinctUntilChanged()
 
     val articles: Flow<PagingData<Article>> =
         combine(
             filter,
-            _searchQuery,
+            debouncedSearchQuery,
             articlesSince,
             sortOrder
         ) { filter, query, since, sort ->
@@ -223,36 +247,48 @@ class ArticleScreenViewModel(
                 sortOrder = sort,
                 since = since
             ).flow
-        }.flatMapLatest { it }
+        }
+            .flatMapLatest { it }
+            .cachedIn(viewModelScope)
+
+    private val sharedFeeds = account.feeds
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+
+    val allSavedSearches = account.savedSearches
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+
+    val allFolders = account.folders
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     val folders: Flow<List<Folder>> = combine(
-        account.folders,
+        allFolders,
         _counts,
         filter,
     ) { folders, latestCounts, filter ->
         folders.map { copyFolderCounts(it, latestCounts, filter) }
             .withPositiveCount(filter.status)
     }
+        .distinctUntilChanged()
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     val savedSearches: Flow<List<SavedSearch>> = combine(
-        account.savedSearches,
+        allSavedSearches,
         _savedSearchCounts,
         filter,
     ) { searches, latestCounts, filter ->
         searches.map { copySavedSearchCounts(it, latestCounts) }
             .filter { filter.status == ArticleStatus.ALL || it.count > 0 || it.query != null }
     }
+        .distinctUntilChanged()
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     val allFeeds = account.taggedFeeds
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
-    val showOnboarding = allFeeds.map { it.isEmpty() }
-
-    val allSavedSearches = account.savedSearches
-
-    val allFolders = account.folders
+    val showOnboarding = allFeeds.map { it.isEmpty() }.distinctUntilChanged()
 
     val topLevelFeeds = combine(
-        account.feeds,
+        sharedFeeds,
         _counts,
         filter,
     ) { feeds, latestCounts, filter ->
@@ -260,14 +296,18 @@ class ArticleScreenViewModel(
             .map { copyFeedCounts(it, latestCounts) }
             .withPositiveCount(filter.status)
     }
+        .distinctUntilChanged()
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     val readLaterFeed: Flow<Feed?> = combine(
-        account.feeds,
+        sharedFeeds,
         _counts,
     ) { feeds, latestCounts ->
         feeds.find { it.isReadLater }
             ?.let { copyFeedCounts(it, latestCounts) }
     }
+        .distinctUntilChanged()
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     val currentFeed: Flow<Feed?> = combine(allFeeds, filter) { feeds, filter ->
         if (filter is ArticleFilter.Feeds) {
@@ -296,26 +336,24 @@ class ArticleScreenViewModel(
     private val _sidebarItem = MutableStateFlow<SidebarItem?>(null)
 
     private val sidebarListener: Flow<SidebarItem?> =
-        combine(
-            listSwipeBottom,
-            sidebar,
-            filter,
-        ) { swipeBottom, sidebar, filter ->
+        listSwipeBottom.flatMapLatest { swipeBottom ->
             if (swipeBottom == ArticleListVerticalSwipe.DISABLED) {
-                return@combine null
+                kotlinx.coroutines.flow.flowOf(null)
+            } else {
+                combine(sidebar, filter) { sidebar, filter ->
+                    val found = sidebar.find { it.isSelected(filter) }
+                    if (found != null) return@combine found
+
+                    val stale = _sidebarItem.value?.takeIf { it.isSelected(filter) }
+                        ?: return@combine null
+
+                    SidebarItem(
+                        toFilter = stale.toFilter,
+                        isSelected = stale.isSelected,
+                        next = findFreshItem(stale, sidebar, filter.status),
+                    )
+                }
             }
-
-            val found = sidebar.find { it.isSelected(filter) }
-            if (found != null) return@combine found
-
-            val stale = _sidebarItem.value?.takeIf { it.isSelected(filter) }
-                ?: return@combine null
-
-            SidebarItem(
-                toFilter = stale.toFilter,
-                isSelected = stale.isSelected,
-                next = findFreshItem(stale, sidebar, filter.status),
-            )
         }
 
     private fun findFreshItem(
@@ -337,22 +375,32 @@ class ArticleScreenViewModel(
         return null
     }
 
-    val statusCount: Flow<Long> = filter.flatMapLatest { latestFilter ->
-        account.countAllByStatus(countableStatus(latestFilter))
-    }
+    val statusCount: Flow<Long> = filterStatus
+        .flatMapLatest { status ->
+            val countable = if (status == ArticleStatus.STARRED) ArticleStatus.STARRED else UNREAD
+            account.countAllByStatus(countable)
+        }
+        .distinctUntilChanged()
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
-    val todayCount: Flow<Long> = _counts.combine(filter) { _, filter ->
-        account.countToday(countableStatus(filter))
+    val todayCount: Flow<Long> = _counts.combine(filterStatus) { _, status ->
+        val countable = if (status == ArticleStatus.STARRED) ArticleStatus.STARRED else UNREAD
+        account.countToday(countable)
     }
+        .flowOn(Dispatchers.IO)
+        .distinctUntilChanged()
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     val unreadCount: Flow<Long> = combine(
         filter,
-        _searchQuery,
+        debouncedSearchQuery,
     ) { filter, query ->
         account.countUnread(filter = filter, query = query)
     }.flatMapLatest {
         it
     }
+        .distinctUntilChanged()
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
 
     val showUnauthorizedMessage: Boolean
@@ -999,8 +1047,6 @@ class ArticleScreenViewModel(
             launchIO {
                 markRead(articleID)
             }
-
-            articleImagePreloader.enqueue()
         }
     }
 
@@ -1033,8 +1079,6 @@ class ArticleScreenViewModel(
                     }
                 }
             }
-
-            articleImagePreloader.enqueue()
         }
     }
 
@@ -1044,51 +1088,56 @@ class ArticleScreenViewModel(
             .distinct()
             .filterNot { it == _article?.id }
 
+        preloadJob?.cancel()
         if (ids.isEmpty()) {
             return
         }
 
-        viewModelScope.launchIO {
-            preloadedArticles.keys
-                .toList()
-                .filterNot { it in ids }
-                .forEach { preloadedArticles.remove(it) }
+        preloadJob = viewModelScope.launchIO {
+            delay(250)
+            val existingKeys = withUIContext {
+                val keysToRemove = preloadedArticles.keys.filterNot { it in ids }
+                keysToRemove.forEach { preloadedArticles.remove(it) }
+                preloadedArticles.keys.toSet()
+            }
 
             ids.forEach { articleID ->
-                if (preloadedArticles.containsKey(articleID)) {
+                if (articleID in existingKeys) {
                     return@forEach
                 }
 
                 val article = buildArticle(articleID, downloadImages = true) ?: return@forEach
-                preloadedArticles[articleID] = article
+                withUIContext {
+                    preloadedArticles[articleID] = article
+                }
             }
         }
     }
 
     fun toggleArticleRead() {
         _article?.let { article ->
-            viewModelScope.launch {
+            _article = article.copy(read = !article.read)
+
+            viewModelScope.launchIO {
                 if (article.read) {
                     markUnread(article.id)
                 } else {
                     markRead(article.id)
                 }
             }
-
-            _article = article.copy(read = !article.read)
         }
     }
 
     fun toggleArticleStar() {
         _article?.let { article ->
-            viewModelScope.launch {
+            _article = article.copy(starred = !article.starred)
+
+            viewModelScope.launchIO {
                 if (article.starred) {
                     removeStar(article.id)
                 } else {
                     addStar(article.id)
                 }
-
-                _article = article.copy(starred = !article.starred)
             }
         }
     }
@@ -1150,9 +1199,7 @@ class ArticleScreenViewModel(
     fun starSearchResultsAsync(onComplete: (Int) -> Unit = {}) {
         viewModelScope.launchIO {
             val articles = currentSearchBatch()
-            articles.forEach { article ->
-                account.addStar(article.id)
-            }
+            account.addStars(articles.map { it.id })
             updateArticlesSince()
             withUIContext { onComplete(articles.size) }
         }
@@ -1345,12 +1392,14 @@ class ArticleScreenViewModel(
             else -> article.defaultContent
         }
 
-        articleImageRecords.replaceArticleRefs(
-            articleID = article.id,
-            contentHTML = content.ifBlank { article.defaultContent },
-            articleURL = article.url?.toString(),
-            siteURL = article.siteURL,
-        )
+        if (fullContent == Article.FullContentState.LOADED) {
+            articleImageRecords.replaceArticleRefs(
+                articleID = article.id,
+                contentHTML = content.ifBlank { article.defaultContent },
+                articleURL = article.url?.toString(),
+                siteURL = article.siteURL,
+            )
+        }
 
         if (downloadImages) {
             articleImageDownloader.downloadPendingForArticle(articleID)
@@ -1367,18 +1416,28 @@ class ArticleScreenViewModel(
     }
 
     private suspend fun cachedImagesForArticle(articleID: String): List<CachedArticleImage> {
-        return articleImageRecords.findCachedImages(articleID).filter { image ->
+        val existingImages = mutableListOf<CachedArticleImage>()
+        val missingAssetIDs = mutableListOf<String>()
+
+        articleImageRecords.findCachedImages(articleID).forEach { image ->
             val file = articleImageStore.fileForRelativePath(image.relativePath)
-            val exists = file != null && file.exists() && file.isFile
-
-            if (exists) {
-                articleImageRecords.touch(image.assetID)
+            if (file != null && file.exists() && file.isFile) {
+                existingImages.add(image)
             } else {
-                articleImageRecords.markPending(image.assetID, "Cached file missing")
+                missingAssetIDs.add(image.assetID)
             }
-
-            exists
         }
+
+        if (existingImages.isNotEmpty() || missingAssetIDs.isNotEmpty()) {
+            viewModelScope.launchIO {
+                if (existingImages.isNotEmpty()) {
+                    articleImageRecords.touchAll(existingImages.map { it.assetID })
+                }
+                missingAssetIDs.forEach { articleImageRecords.markPending(it, "Cached file missing") }
+            }
+        }
+
+        return existingImages
     }
 
     fun fetchFullContentAsync(article: Article? = _article) {

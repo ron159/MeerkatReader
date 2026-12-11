@@ -45,9 +45,9 @@ fun FeedRow(
            }
        )
 
-       if (showContextMenu) {
+       if (showContextMenu && showMenu) {
            FeedActionMenu(
-               expanded = showMenu,
+               expanded = true,
                feed = feed,
                onDismissMenuRequest = {
                    setShowMenu(false)

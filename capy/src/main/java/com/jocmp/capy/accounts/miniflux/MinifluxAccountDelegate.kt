@@ -459,7 +459,7 @@ internal class MinifluxAccountDelegate(
                 database.articlesQueries.create(
                     id = articleID,
                     feed_id = entry.feed_id.toString(),
-                    title = entry.title.stripTitleMarkup(),
+                    title = title,
                     author = entry.author,
                     content_html = entry.content,
                     extracted_content_url = null,
@@ -469,12 +469,14 @@ internal class MinifluxAccountDelegate(
                     published_at = publishedAt,
                     enclosure_type = enclosures.firstOrNull()?.mime_type,
                 )
-                articleImageRecords.replaceArticleRefs(
-                    articleID = articleID,
-                    contentHTML = entry.content,
-                    articleURL = entry.url,
-                    siteURL = null,
-                )
+                if (isNewArticle) {
+                    articleImageRecords.replaceArticleRefs(
+                        articleID = articleID,
+                        contentHTML = entry.content,
+                        articleURL = entry.url,
+                        siteURL = null,
+                    )
+                }
 
                 articleRecords.createStatus(
                     articleID = articleID,
@@ -564,21 +566,24 @@ internal class MinifluxAccountDelegate(
 
     private suspend fun fetchIcons(feeds: List<MinifluxFeed>): Map<Long, String> = coroutineScope {
         val iconIds = feeds.mapNotNull { it.icon?.icon_id }.filter { it > 0 }.distinct()
+        val semaphore = Semaphore(MAX_CONCURRENT_FETCHES)
 
         iconIds.map { iconId ->
             async {
-                try {
-                    val response = miniflux.icon(iconId)
-                    val iconData = response.body()
+                semaphore.withPermit {
+                    try {
+                        val response = miniflux.icon(iconId)
+                        val iconData = response.body()
 
-                    if (response.isSuccessful && iconData != null) {
-                        iconId to "data:${iconData.data}"
-                    } else {
+                        if (response.isSuccessful && iconData != null) {
+                            iconId to "data:${iconData.data}"
+                        } else {
+                            null
+                        }
+                    } catch (_: Exception) {
+                        CapyLog.warn("fetch_icon", mapOf("icon_id" to iconId.toString()))
                         null
                     }
-                } catch (_: Exception) {
-                    CapyLog.warn("fetch_icon", mapOf("icon_id" to iconId.toString()))
-                    null
                 }
             }
         }.awaitAll().filterNotNull().toMap()

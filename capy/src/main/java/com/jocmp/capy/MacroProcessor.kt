@@ -15,76 +15,52 @@ data class MacroProcessor(
 }
 
 private fun MacroProcessor.process(): String {
-    val queue = ArrayDeque<Char>()
-    val result = StringBuilder()
+    if (template.isEmpty() || openTag.isEmpty() || closeTag.isEmpty()) {
+        return template
+    }
 
-    template.forEach { token ->
-        if (openTag.contains(token)) {
-            queue.add(token)
-        } else if (queue.isNotEmpty() && closeTag.contains(token)) {
-            queue.add(token)
-        } else if (startsWithTag(queue)) {
-            queue.add(token)
+    val estimatedExtra = substitutions["body"]?.length ?: 0
+    val result = StringBuilder(template.length + estimatedExtra + 512)
+    val openLen = openTag.length
+    val closeLen = closeTag.length
+    val len = template.length
+    var cursor = 0
+
+    while (cursor < len) {
+        val openPos = template.indexOf(openTag, cursor)
+        if (openPos < 0) {
+            result.append(template, cursor, len)
+            break
         }
 
-        if (queue.isEmpty()) {
-            result.append(token)
-        } else if (hasEvenTags(queue)) {
-            val taggedKey = buildString(queue.size) {
-                while (queue.isNotEmpty()) {
-                    append(queue.removeFirst())
-                }
-            }
-
-            val key = extractKey(taggedKey)
-
-            result.append(substitutions.getOrDefault(key, taggedKey))
-        } else if (hasHangingOpenTag(queue, token)) {
-            while (queue.isNotEmpty()) {
-                result.append(queue.removeFirst())
-            }
-
-            result.append(token)
-        } else if (startedNewOpenTag(queue, token)) {
-            while (queue.size > 1) {
-                result.append(queue.removeFirst())
-            }
+        val closePos = template.indexOf(closeTag, openPos + openLen)
+        if (closePos < 0) {
+            result.append(template, cursor, len)
+            break
         }
+
+        val nestedOpen = if (openTag != closeTag) {
+            template.indexOf(openTag, openPos + openLen)
+        } else {
+            -1
+        }
+
+        if (nestedOpen in 0 until closePos) {
+            result.append(template, cursor, nestedOpen)
+            cursor = nestedOpen
+            continue
+        }
+
+        result.append(template, cursor, openPos)
+        val key = template.substring(openPos + openLen, closePos)
+        val replacement = substitutions[key]
+        if (replacement != null) {
+            result.append(replacement)
+        } else {
+            result.append(template, openPos, closePos + closeLen)
+        }
+        cursor = closePos + closeLen
     }
 
     return result.toString()
-}
-
-private fun MacroProcessor.extractKey(taggedKey: String): String {
-    return taggedKey.substring(
-        openTag.length, taggedKey.length - closeTag.length
-    )
-}
-
-private fun MacroProcessor.startsWithTag(queue: ArrayDeque<Char>): Boolean {
-    if (queue.size < openTag.length) return false
-    return (0 until openTag.length).all { i -> queue[i] == openTag[i] }
-}
-
-private fun MacroProcessor.endsWithTag(queue: ArrayDeque<Char>): Boolean {
-    if (queue.size < closeTag.length) return false
-    val offset = queue.size - closeTag.length
-    return (0 until closeTag.length).all { i -> queue[offset + i] == closeTag[i] }
-}
-
-private fun MacroProcessor.hasEvenTags(queue: ArrayDeque<Char>): Boolean {
-    val tagSum = openTag.length + closeTag.length
-
-    return queue.size > tagSum && startsWithTag(queue) && endsWithTag(queue)
-}
-
-private fun MacroProcessor.hasHangingOpenTag(queue: ArrayDeque<Char>, currentToken: Char): Boolean {
-    return queue.size >= 1 &&
-            queue.size <= openTag.length &&
-            !openTag.contains(currentToken)
-}
-
-private fun MacroProcessor.startedNewOpenTag(queue: ArrayDeque<Char>, currentToken: Char): Boolean {
-    return queue.size > openTag.length &&
-            openTag.contains(currentToken)
 }

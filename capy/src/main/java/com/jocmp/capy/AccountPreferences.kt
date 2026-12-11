@@ -35,12 +35,32 @@ class AccountPreferences(
     val filterKeywords: Preference<Set<String>>
         get() = store.getStringSet("keyword_blocklist")
 
+    @Volatile
+    private var cachedAutomationRulesJson: String? = null
+
+    @Volatile
+    private var cachedAutomationRules: List<ArticleAutomationRule> = emptyList()
+
     val automationRules: Preference<List<ArticleAutomationRule>>
         get() = store.getObject(
             key = "article_automation_rules",
             defaultValue = emptyList(),
-            serializer = { json.encodeToString(it) },
-            deserializer = { json.decodeFromString(it) },
+            serializer = {
+                val encoded = json.encodeToString(it)
+                cachedAutomationRules = it
+                cachedAutomationRulesJson = encoded
+                encoded
+            },
+            deserializer = { raw ->
+                if (raw == cachedAutomationRulesJson) {
+                    cachedAutomationRules
+                } else {
+                    val decoded = json.decodeFromString<List<ArticleAutomationRule>>(raw)
+                    cachedAutomationRules = decoded
+                    cachedAutomationRulesJson = raw
+                    decoded
+                }
+            },
         )
 
     val canSaveArticleExternally: Preference<Boolean>

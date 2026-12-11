@@ -16,10 +16,6 @@ SET
   flag = excluded.flag,
   selected = 0;
 
-selectAll:
-SELECT *
-FROM article_sync_statuses;
-
 selectSelected:
 SELECT *
 FROM article_sync_statuses

@@ -46,6 +46,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -122,19 +123,19 @@ data class Account(
 
     val taggedFeeds = feedRecords.taggedFeeds().map {
         it.sortedByTitle()
-    }
+    }.flowOn(Dispatchers.Default)
 
     val allFeeds = feedRecords.feeds().map {
         it.sortedByTitle()
-    }
+    }.flowOn(Dispatchers.Default)
 
     val savedSearches = savedSearchRecords.all().map {
         it.sortedByName()
-    }
+    }.flowOn(Dispatchers.Default)
 
     val feeds: Flow<List<Feed>> = taggedFeeds.map { all ->
         all.filter { it.folderName.isBlank() }.sortedByTitle()
-    }
+    }.flowOn(Dispatchers.Default)
 
     val folders: Flow<List<Folder>> = taggedFeeds.map { ungrouped ->
         ungrouped.filter { it.folderName.isNotBlank() }.groupBy { it.folderName }.map {
@@ -144,7 +145,7 @@ data class Account(
                 expanded = it.value.firstOrNull()?.folderExpanded ?: false,
             )
         }.sortedByTitle()
-    }
+    }.flowOn(Dispatchers.Default)
 
     val canSaveArticleExternally: Preference<Boolean>
         get() = preferences.canSaveArticleExternally
@@ -349,9 +350,7 @@ data class Account(
     }
 
     suspend fun restoreStarredArticleBackupIDs(articleIDs: List<String>) {
-        articleIDs.forEach { articleID ->
-            addStar(articleID)
-        }
+        addStars(articleIDs)
     }
 
     suspend fun readLaterArticleBackupReferences(): List<ArticleBackupReference> = withIOContext {
@@ -382,18 +381,31 @@ data class Account(
         return articleRecords.find(articleID = articleID)?.copy(enclosures = enclosures)
     }
 
-    suspend fun addStar(articleID: String): Result<Unit> {
+    suspend fun addStar(articleID: String): Result<Unit> = withIOContext {
         articleRecords.addStar(articleID = articleID)
         queueStatus(articleID, SyncStatus.Key.STARRED, flag = true)
 
-        return Result.success(Unit)
+        Result.success(Unit)
     }
 
-    suspend fun removeStar(articleID: String): Result<Unit> {
+    suspend fun addStars(articleIDs: List<String>): Result<Unit> = withIOContext {
+        if (articleIDs.isEmpty()) return@withIOContext Result.success(Unit)
+
+        database.transactionWithErrorHandling {
+            articleIDs.forEach { articleID ->
+                articleRecords.addStar(articleID = articleID)
+            }
+            queueStatuses(articleIDs, SyncStatus.Key.STARRED, flag = true)
+        }
+
+        Result.success(Unit)
+    }
+
+    suspend fun removeStar(articleID: String): Result<Unit> = withIOContext {
         articleRecords.removeStar(articleID = articleID)
         queueStatus(articleID, SyncStatus.Key.STARRED, flag = false)
 
-        return Result.success(Unit)
+        Result.success(Unit)
     }
 
     suspend fun addSavedSearch(articleID: String, savedSearchID: String): Result<Unit> {
@@ -467,11 +479,11 @@ data class Account(
         return markAllRead(listOf(articleID))
     }
 
-    suspend fun markUnread(articleID: String): Result<Unit> {
+    suspend fun markUnread(articleID: String): Result<Unit> = withIOContext {
         articleRecords.markUnread(articleID = articleID)
         queueStatus(articleID, SyncStatus.Key.READ, flag = false)
 
-        return Result.success(Unit)
+        Result.success(Unit)
     }
 
     private fun queueStatus(articleID: String, key: SyncStatus.Key, flag: Boolean) {

@@ -417,7 +417,11 @@ internal class FeedbinAccountDelegate(
         val orphanedIDs = localIDs - remoteIDs
 
         if (orphanedIDs.isNotEmpty()) {
-            database.articlesQueries.deleteArticlesByID(orphanedIDs)
+            database.transactionWithErrorHandling {
+                orphanedIDs.chunked(500).forEach { chunk ->
+                    database.articlesQueries.deleteArticlesByID(chunk)
+                }
+            }
         }
     }
 
@@ -534,7 +538,7 @@ internal class FeedbinAccountDelegate(
                 database.articlesQueries.create(
                     id = articleID,
                     feed_id = entry.feed_id.toString(),
-                    title = entry.title?.stripTitleMarkup(),
+                    title = title,
                     author = entry.author,
                     content_html = entry.content,
                     extracted_content_url = entry.extracted_content_url,
@@ -544,12 +548,14 @@ internal class FeedbinAccountDelegate(
                     published_at = publishedAt,
                     enclosure_type = enclosureType,
                 )
-                articleImageRecords.replaceArticleRefs(
-                    articleID = articleID,
-                    contentHTML = entry.content,
-                    articleURL = entry.url,
-                    siteURL = null,
-                )
+                if (isNewArticle) {
+                    articleImageRecords.replaceArticleRefs(
+                        articleID = articleID,
+                        contentHTML = entry.content,
+                        articleURL = entry.url,
+                        siteURL = null,
+                    )
+                }
 
                 articleRecords.createStatus(
                     articleID = articleID,

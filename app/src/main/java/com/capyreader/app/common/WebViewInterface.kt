@@ -7,15 +7,26 @@ import com.jocmp.capy.logging.CapyLog
 import kotlinx.serialization.json.Json
 
 class WebViewInterface(
-    private val navigateToMedia: (media: Media) -> Unit,
-    private val onRequestLinkDialog: (link: ShareLink) -> Unit,
-    private val onRequestImageDialog: (imageUrl: String) -> Unit = {},
-    private val onOpenAudioPlayer: (audio: AudioEnclosure) -> Unit = {},
-    private val onPauseAudio: () -> Unit = {},
+    var navigateToMedia: (media: Media) -> Unit = {},
+    var onRequestLinkDialog: (link: ShareLink) -> Unit = {},
+    var onRequestImageDialog: (imageUrl: String) -> Unit = {},
+    var onOpenAudioPlayer: (audio: AudioEnclosure) -> Unit = {},
+    var onPauseAudio: () -> Unit = {},
 ) {
     var onRequestAudioState: () -> Unit = {}
     var onArticleOutlineChanged: (json: String) -> Unit = {}
     var onRequestTextCopyDialog: (text: String) -> Unit = {}
+
+    fun clearCallbacks() {
+        navigateToMedia = {}
+        onRequestLinkDialog = {}
+        onRequestImageDialog = {}
+        onOpenAudioPlayer = {}
+        onPauseAudio = {}
+        onRequestAudioState = {}
+        onArticleOutlineChanged = {}
+        onRequestTextCopyDialog = {}
+    }
 
     @JavascriptInterface
     fun openImageGallery(imagesJson: String, clickedIndex: Int) {
