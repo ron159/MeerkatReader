@@ -8,7 +8,7 @@
 #
 # Usage:
 #   scripts/sync-watch                      # auto-detect debug build
-#   scripts/sync-watch -p com.capyreader.app.nightly
+#   scripts/sync-watch -p com.meerkatreader.app.nightly
 #   scripts/sync-watch -i 2                 # 2-second poll
 #
 # Requires `adb` and `sqlite3` on the host PATH and a debuggable build
@@ -20,9 +20,9 @@ require "tmpdir"
 require "fileutils"
 
 CANDIDATE_PACKAGES = %w[
-  com.capyreader.app.debug
-  com.capyreader.app.nightly
-  com.capyreader.app
+  com.meerkatreader.app.debug
+  com.meerkatreader.app.nightly
+  com.meerkatreader.app
 ].freeze
 
 def event_label(key, flag)

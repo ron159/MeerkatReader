@@ -8,14 +8,14 @@
 #
 # Usage:
 #   scripts/force-refresh                  # auto-detect debug build
-#   scripts/force-refresh -p com.capyreader.app.nightly
+#   scripts/force-refresh -p com.meerkatreader.app.nightly
 
 set -euo pipefail
 
 CANDIDATE_PACKAGES=(
-  com.capyreader.app.debug
-  com.capyreader.app.nightly
-  com.capyreader.app
+  com.meerkatreader.app.debug
+  com.meerkatreader.app.nightly
+  com.meerkatreader.app
 )
 
 package=""

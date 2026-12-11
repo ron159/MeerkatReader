@@ -15,6 +15,12 @@ kotlin {
     }
 }
 
+composeCompiler {
+    stabilityConfigurationFiles.add(
+        project.layout.projectDirectory.file("compose_compiler_config.conf")
+    )
+}
+
 val secrets = Properties()
 
 if (rootProject.file("secrets.properties").exists()) {
@@ -26,7 +32,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.capyreader.app"
+        applicationId = "com.meerkatreader.app"
         minSdk = 30
         targetSdk = 36
         versionCode = 1219
@@ -133,7 +139,6 @@ dependencies {
     implementation(libs.androidx.material)
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.androidx.material3)
-    implementation(libs.androidx.material3.window.size)
     implementation(libs.androidx.media3.datasource.okhttp)
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.session)

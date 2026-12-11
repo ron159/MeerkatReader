@@ -9,14 +9,14 @@
 # Usage:
 #   scripts/delete-newest                 # default count: 5
 #   scripts/delete-newest 20
-#   scripts/delete-newest 5 -p com.capyreader.app.nightly
+#   scripts/delete-newest 5 -p com.meerkatreader.app.nightly
 
 set -euo pipefail
 
 CANDIDATE_PACKAGES=(
-  com.capyreader.app.debug
-  com.capyreader.app.nightly
-  com.capyreader.app
+  com.meerkatreader.app.debug
+  com.meerkatreader.app.nightly
+  com.meerkatreader.app
 )
 
 count=5

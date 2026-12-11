@@ -9,7 +9,7 @@
       "client_info": {
         "mobilesdk_app_id": "1:274059433914:android:43caf5bb03ced76ac52f83",
         "android_client_info": {
-          "package_name": "com.capyreader.app"
+          "package_name": "com.meerkatreader.app"
         }
       },
       "oauth_client": [],
@@ -28,7 +28,7 @@
       "client_info": {
         "mobilesdk_app_id": "1:274059433914:android:e09bf2c22c689399c52f83",
         "android_client_info": {
-          "package_name": "com.capyreader.app.debug"
+          "package_name": "com.meerkatreader.app.debug"
         }
       },
       "oauth_client": [],
@@ -47,7 +47,7 @@
       "client_info": {
         "mobilesdk_app_id": "1:274059433914:android:af96a696d188f4d1c52f83",
         "android_client_info": {
-          "package_name": "com.capyreader.app.nightly"
+          "package_name": "com.meerkatreader.app.nightly"
         }
       },
       "oauth_client": [],
