@@ -35,8 +35,8 @@ android {
         applicationId = "com.meerkatreader.app"
         minSdk = 30
         targetSdk = 36
-        versionCode = 1219
-        versionName = "2026.12.1219"
+        versionCode = 1220
+        versionName = "2026.12.1220"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
